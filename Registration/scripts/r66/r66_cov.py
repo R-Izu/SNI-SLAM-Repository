@@ -19,7 +19,8 @@ cover（§3-1 (b)）：4 スキャン × f 0.2〜1.0 × E2・E3 × δ 0.1・0.2�
   ラベルの一致（観測済みの壁の区画のうち、δ 以内の観測の点の過半が壁のラベルの区画の割合）、R60 の r・点の数・フレームの数（`r52_inputs.json`）、
   R60 の `trials.json`（group obs・method full）の b（gen・short・after）・l の 10 摂動の中央値〔25%, 75%〕
 出力：`~/rizu/r66_data/cells_<E2|E3>.json`・`cover.json`、図
-使い方：python r66_cov.py cells ／ cover
+cover_tail（§3-2 の 4、2026-12-02 追加）：同じ量を、後半の 16 本（`r66_run.config(target, f)`）について。b・l は `~/rizu/r66_data/trials_tail.json`。出力 `cover_tail.json`
+使い方：python r66_cov.py cells ／ cover ／ cover_tail
 """
 import json, os, sys
 from collections import Counter
@@ -144,17 +145,22 @@ def q(v):
     return None if not v else {"median": float(np.median(v)), "q25": float(np.percentile(v, 25)), "q75": float(np.percentile(v, 75))}
 
 
-def cover():
+def cover(window="head"):
     from r49_score import truth
     import r52_run as R52
+    sys.path.insert(0, os.path.join(REPO, "Registration/scripts/r66"))
+    import r66_run as R66
     C = {E: json.load(open("%s/cells_%s.json" % (OUT, E))) for E in ("E2", "E3")}
     inp = json.load(open("Registration/output/diag/r52/r52_inputs.json"))
-    r60 = [r for r in json.load(open(H + "/r60_data/trials.json"))["rows"] if r["group"] == "obs" and r["method"] == "full"]
+    r60 = ([r for r in json.load(open(H + "/r60_data/trials.json"))["rows"] if r["group"] == "obs" and r["method"] == "full"] if window == "head"
+           else json.load(open(OUT + "/trials_tail.json"))["rows"])
+    if window == "tail":
+        inp = json.load(open(OUT + "/tail_inputs.json"))
     rows = []
     for scan in ("m3_cor_a", "m3_cor_b", "m3_cor_c", "m3_cor_d"):
         G = truth("real", scan + "__E2")[0]["1"]
-        for f in FS:
-            cfg = RR.config("real", scan + "__E2", "full") if f == "1p0" else R52.config(scan + "__E2", f)
+        for f in (FS if window == "head" else FS[:4]):
+            cfg = (RR.config("real", scan + "__E2", "full") if f == "1p0" else R52.config(scan + "__E2", f)) if window == "head" else R66.config(scan + "__E2", f)
             src = io_utils.load_source_cloud(cfg); Y = metrics.apply_sim3(G, src.points); tree = cKDTree(Y); lab = src.labels
             for E in ("E2", "E3"):
                 c = C[E]; cells = c["cells"]; reps = np.array([x["rep"] for x in cells]); t = scan + "__" + E
@@ -165,7 +171,7 @@ def cover():
                     def frac(sel):
                         sel = np.asarray(sel); return float(obs[sel].mean()) if sel.any() else None
                     isw = np.array([x["cls"] == "wall" for x in cells])
-                    row = {"scan": scan, "f": f, "ref": E, "delta": d, "C_wall": frac(isw),
+                    row = {"scan": scan, "f": f, "ref": E, "delta": d, "window": window, "C_wall": frac(isw),
                            "C_wall_ori": {o: frac([x.get("ori") == o for x in cells]) for o in ORI},
                            "C_floor": frac([x["cls"] == "floor" for x in cells]), "C_ceiling": frac([x["cls"] == "ceiling" for x in cells])}
                     seen = []
@@ -191,8 +197,8 @@ def cover():
                     row["b411"] = {st: q([r["b_" + st]["EO411"] for r in tr]) for st in ("gen", "short", "after")}; row["l411"] = q([r["l"]["O411"] for r in tr])
                     rows.append(row)
                 print(scan, f, E, "C_wall@0.3 %.3f" % rows[-1]["C_wall"], "corners", rows[-1]["n_corners_seen"], "/", rows[-1]["n_corners"], flush=True)
-    json.dump(rows, open(OUT + "/cover.json", "w"), indent=1)
+    json.dump(rows, open(OUT + ("/cover.json" if window == "head" else "/cover_tail.json"), "w"), indent=1)
 
 
 if __name__ == "__main__":
-    {"cells": cells, "cover": cover}[sys.argv[1]]()
+    {"cells": cells, "cover": cover, "cover_tail": lambda: cover("tail")}[sys.argv[1]]()
