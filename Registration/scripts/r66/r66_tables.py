@@ -3,7 +3,8 @@
 cover：`~/rizu/r66_data/cover.json` から §3-1 (b) の表（δ 0.3 m を本文、0.1・0.2 m を付録）。角の欄は空ける（§4 S6）
 curve：`~/rizu/r66_data/curve_<scan>.json` から、f 0.2・0.4・0.6・0.8・1.0 の C_wall（先頭から・最後から）と、(b) の TSDF の値の照合
 出力：`Registration/output/diag/r66/tables_<cover|curve>.md`
-使い方：python r66_tables.py cover ／ curve
+cover_tail：同じ表を `cover_tail.json`（後半の 16 本）から → `tables_cover_tail.md`
+使い方：python r66_tables.py cover ／ cover_tail ／ curve
 """
 import json, os, sys
 
@@ -19,8 +20,8 @@ def mq(d):
     return "—" if not d else "%.2f〔%.2f, %.2f〕" % (d["median"], d["q25"], d["q75"])
 
 
-def cover():
-    rows = json.load(open(OUT + "/cover.json")); md = []
+def cover(name="cover"):
+    rows = json.load(open(OUT + "/%s.json" % name)); md = []
     for d in (0.3, 0.1, 0.2):
         md.append("\n#### δ = %.1f m%s\n" % (d, "（本文）" if d == 0.3 else "（付録）"))
         md.append("| スキャン | f | 参照 | C_wall | +x | −x | +y | −y | 床 | 天井 | 角 | ラベルの一致 | r | 点 | TSDF のフレーム | b gen [m] | b short | b after | l |")
@@ -33,7 +34,7 @@ def cover():
                 r["scan"], r["f"].replace("p", "."), r["ref"], f3(r["C_wall"]), f3(o["+x"]), f3(o["-x"]), f3(o["+y"]), f3(o["-y"]),
                 f3(r["C_floor"]), f3(r["C_ceiling"]), f3(r["label_agree"]), f3(r["r"]), r["n_points"], r["tsdf_frames"] if r["tsdf_frames"] is not None else "—",
                 mq(r["b"]["gen"]), mq(r["b"]["short"]), mq(r["b"]["after"]), mq(r["l"])))
-    os.makedirs(DIAG, exist_ok=True); open(DIAG + "/tables_cover.md", "w").write("\n".join(md) + "\n"); print("\n".join(md[:40]))
+    os.makedirs(DIAG, exist_ok=True); open(DIAG + "/tables_%s.md" % name, "w").write("\n".join(md) + "\n"); print("\n".join(md[:40]))
 
 
 def curve():
@@ -54,4 +55,4 @@ def curve():
 
 
 if __name__ == "__main__":
-    {"cover": cover, "curve": curve}[sys.argv[1]]()
+    {"cover": cover, "cover_tail": lambda: cover("cover_tail"), "curve": curve}[sys.argv[1]]()
