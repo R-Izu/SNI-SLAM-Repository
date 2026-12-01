@@ -11,6 +11,8 @@
   先頭から：フレーム range(0, ceil(n f), 2)（R52 の TSDF と同じ選び方）、最後から：range(floor(n (1 − f)), n, 2)（R66 §3-2 の後半の TSDF と同じ選び方）。
   選んだフレームの和集合で、C_wall・向きごとの壁の被覆・床・天井の被覆（δ 0.3 m）と、外の点の累積数
 - 角の欄は出さない（§4 S6：§3-1 (a) の角の一覧が平面図と合わないため）
+- 環境変数 R66_CELLS=cells2（§7-2、2026-12-02）：区画と角を `cells2_<E>.json` から読み、1% ごとに観測済みの角（§3-1 (b) と同じ定義）の番号も出し、
+  図に各角が初めて観測済みになった f の印を付ける。出力 `curve_<scan>_c2.json`・`curve_<scan>_c2.png`
 出力：`~/rizu/r66_data/curve_<scan>.json`、図 `Registration/output/diag/r66/curve_<scan>.png`
 使い方：python r66_curve.py <scan,...>（スキャンごとに 1 プロセス）
 """
@@ -46,7 +48,8 @@ def run(scan):
     rgbs = sorted(glob.glob("data/realdata/%s/rgb/rgb_*.png" % scan), key=frame_no)
     n = min(len(c2w), len(deps), len(rgbs))
     G = truth("real", scan + "__E2")[0]["1"]
-    C = {E: json.load(open("%s/cells_%s.json" % (OUT, E))) for E in ("E2", "E3")}
+    CN = os.environ.get("R66_CELLS", "cells"); SFX = "_c2" if CN == "cells2" else ""
+    C = {E: json.load(open("%s/%s_%s.json" % (OUT, CN, E))) for E in ("E2", "E3")}
     reps = {E: np.array([c["rep"] for c in C[E]["cells"]]) for E in C}; 
     key = lambda xy: (np.floor(xy / CELL).astype(np.int64) + 100000) @ np.array([1, 1000000], dtype=np.int64)
     fl = {E: np.unique(key(np.array([c["rep"] for c in C[E]["cells"] if c["cls"] == "floor"])[:, :2])) for E in C}
@@ -84,22 +87,36 @@ def run(scan):
                 row = {"f": f, "n_frames_used": len(fr), "n_points": int(sum(npts[i] for i in fr))}
                 for k, s in sel.items():
                     row[k] = float(obs[s].mean()) if s.any() else None
+                if SFX:
+                    wall_ids = [j for j, c in enumerate(cells) if c["cls"] == "wall"]; seenc = []
+                    for cn in C[E]["corners"]:
+                        if all(any(obs[wall_ids[i]] and np.hypot(*(reps[E][wall_ids[i]][:2] - np.asarray(cn["xy"]))) <= 1.0 for i in sc_) for sc_ in cn["cells"]):
+                            seenc.append(cn["id"])
+                    row["corners_seen"] = seenc
                 if E == "E2":
                     row["outside_410"] = int(sum(outside["E2_410"][i] for i in fr)); row["outside_other"] = int(sum(outside["E2_other"][i] for i in fr))
                 else:
                     row["outside"] = int(sum(outside["E3"][i] for i in fr))
                 cur.append(row)
             res["curves"]["%s|%s" % (E, direction)] = cur
-    json.dump(res, open("%s/curve_%s.json" % (OUT, scan), "w"))
+    json.dump(res, open("%s/curve_%s%s.json" % (OUT, scan, SFX), "w"))
     import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
     fig, ax = plt.subplots(figsize=(7, 4.5))
     for E, ls in (("E2", "-"), ("E3", "--")):
         for direction, c in (("head", "#0072B2"), ("tail", "#D55E00")):
             cur = res["curves"]["%s|%s" % (E, direction)]
             ax.plot([r["f"] for r in cur], [r["C_wall"] for r in cur], ls, c=c, label="%s %s" % (E, "from start" if direction == "head" else "from end"))
+            if SFX:
+                first = {}
+                for r in cur:
+                    for cid in r.get("corners_seen", []):
+                        first.setdefault(cid, r)
+                for cid, r in first.items():
+                    ax.plot(r["f"], r["C_wall"], "o" if E == "E2" else "s", c=c, ms=5, mfc="none")
+                    ax.annotate("%s-%d" % (E, cid), (r["f"], r["C_wall"]), fontsize=6, xytext=(2, -8 if direction == "tail" else 3), textcoords="offset points", color=c)
     ax.set_xlabel("f (fraction of frames)"); ax.set_ylabel("C_wall (delta 0.3 m)"); ax.set_ylim(0, 1); ax.grid(alpha=0.3); ax.legend(fontsize=8)
     ax.set_title("%s: cumulative wall coverage of the reference (depth, pixel stride %d)" % (scan, PIX), fontsize=9)
-    os.makedirs(DIAG, exist_ok=True); fig.tight_layout(); fig.savefig("%s/curve_%s.png" % (DIAG, scan), dpi=110); plt.close(fig)
+    os.makedirs(DIAG, exist_ok=True); fig.tight_layout(); fig.savefig("%s/curve_%s%s.png" % (DIAG, scan, SFX), dpi=110); plt.close(fig)
     print(scan, "done", flush=True)
     return scan
 
