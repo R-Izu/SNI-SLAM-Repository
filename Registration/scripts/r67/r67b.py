@@ -3,7 +3,9 @@
 (1) G_C（評価のためだけ。方式には渡さない）
 - source：§3-2 の 2 cm の間引き（`craslab_v2cm.ply`）の壁・床・天井（CRASLAB の 3・2・1）を、Open3D の `voxel_down_sample(0.05)` で 5 cm に間引いたもの
 - target：§5-1 の IFC の点（`craslab_ifc_dense5m_n.npz`、法線つき）
-- 初期値：並進 (9.98, 0.34, 0)、回転なし。Open3D 0.13 の点から面の ICP（剛体）を、対応の距離の上限 0.5 → 0.2 → 0.05 m の 3 段で。
+- 初期値：並進 (9.98, 0.34, 0)、回転なし（指示書の値。`python r67b.py` の既定）。
+  2026-12-02 追記：指示書の値では ICP の対応点が 0 で止まったため、本人の判断で符号を逆にした (−9.98, −0.34, 0) でも回す（`python r67b.py neg`）。
+  出力は既定が `r67b_init_plus.json`、neg が `r67b.json`。Open3D 0.13 の点から面の ICP（剛体）を、対応の距離の上限 0.5 → 0.2 → 0.05 m の 3 段で。
   各段の反復の上限 50、relative_fitness = relative_rmse = 1e-6（R55 の局所調整と同じ値。いま固定）
 - 出すもの：変換（回転の角度・軸、並進）、各段の fitness・inlier_rmse、変換をかけた後の §5-2 と同じ距離の表（両方向・クラス別）、重ねた図
 - 止める線：変換の後、点群（壁）→ IFC の距離の中央値が 0.10 m を越えたら、(2) 以降に進まない
@@ -37,7 +39,8 @@ def main():
     P, L = read_ply(); z = np.load(C + "/craslab_ifc_dense5m_n.npz"); Q = z["points"].astype(np.float64); M = z["labels"].astype(int); N = z["normals"].astype(np.float64)
     m = np.isin(L, [1, 2, 3]); src = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(P[m])).voxel_down_sample(0.05)
     tgt = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(Q)); tgt.normals = o3d.utility.Vector3dVector(N)
-    T = np.eye(4); T[:3, 3] = [9.98, 0.34, 0.0]; res["init"] = T.tolist(); res["n_src_icp"] = int(len(src.points)); stages = []
+    sign = -1.0 if (len(sys.argv) > 1 and sys.argv[1] == "neg") else 1.0; OUTJ = C + ("/r67b.json" if sign < 0 else "/r67b_init_plus.json")
+    T = np.eye(4); T[:3, 3] = [sign * 9.98, sign * 0.34, 0.0]; res["init"] = T.tolist(); res["n_src_icp"] = int(len(src.points)); stages = []
     reg = o3d.pipelines.registration
     for d in (0.5, 0.2, 0.05):
         r = reg.registration_icp(src, tgt, d, T, reg.TransformationEstimationPointToPlane(),
@@ -57,14 +60,14 @@ def main():
     i = np.where(L == 3)[0]; i = rng.choice(i, min(len(i), 300000), replace=False); axp.scatter(Pg[i, 0], Pg[i, 1], s=0.2, c="#0072B2", label="point cloud wall (G_C applied)")
     i = np.where(M == 1)[0]; i = rng.choice(i, min(len(i), 200000), replace=False); axp.scatter(Q[i, 0], Q[i, 1], s=0.2, c="#D55E00", label="IFC wall")
     axp.set_aspect("equal"); axp.legend(markerscale=20, fontsize=8); axp.set_title("overlay with G_C: point cloud walls (blue) and IFC walls (vermillion)")
-    fig.tight_layout(); fig.savefig(DIAG + "/overlay_GC_top.png", dpi=110); plt.close(fig)
+    fig.tight_layout(); fig.savefig(DIAG + ("/overlay_GC_top.png" if sign < 0 else "/overlay_GC_top_init_plus.png"), dpi=110); plt.close(fig)
     if res["stop"]:
-        json.dump(res, open(C + "/r67b.json", "w"), indent=1); print(json.dumps(res, indent=1)); return
+        json.dump(res, open(OUTJ, "w"), indent=1); print(json.dumps(res, indent=1)); return
     c = TR.cfg(); c["reference"] = dict(c["reference"], inner_only=False); res["reference_spec"] = c["reference"]
     try:
         dst = io_utils.load_reference_cloud(c)
     except Exception:
-        res["loader_error"] = traceback.format_exc(); json.dump(res, open(C + "/r67b.json", "w"), indent=1); print(res["loader_error"]); return
+        res["loader_error"] = traceback.format_exc(); json.dump(res, open(OUTJ, "w"), indent=1); print(res["loader_error"]); return
     res["reference_n"] = int(len(dst.points)); res["reference_by_class"] = {k: int((dst.labels == v).sum()) for k, v in NAME_TO_ID.items()}
     lab = np.array([NAME_TO_ID[TR.MAP[x]] if x in TR.MAP else NAME_TO_ID["background"] for x in range(64)])[L]
     res["mapped"] = {"%d→%s" % (k, TR.MAP[k]): int((L == k).sum()) for k in TR.MAP}
@@ -85,7 +88,7 @@ def main():
         T = np.asarray(T); Rt, _, _ = metrics.decompose_sim3(T)
         return {"eR": float(metrics.rotation_error_deg(Rt, R)), "eO": float(np.sqrt(((metrics.apply_sim3(T, s.points) - yg) ** 2).sum(1).mean()))}
     res["stage_best"] = {st: min((e_of(T) for T in res["diag"][st]), key=lambda e: e["eO"]) for st in ("gen", "short", "after_icp")}
-    json.dump(res, open(C + "/r67b.json", "w"), indent=1)
+    json.dump(res, open(OUTJ, "w"), indent=1)
     print(json.dumps({k: v for k, v in res.items() if k != "diag"}, indent=1))
 
 
