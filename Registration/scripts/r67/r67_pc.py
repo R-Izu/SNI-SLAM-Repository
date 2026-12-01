@@ -47,9 +47,9 @@ def main():
         parts_v.append(g)
         parts_c.append(pd.DataFrame({"k": k, "c": lab}).groupby(["k", "c"]).size())
         if len(parts_v) >= 8:
-            parts_v = [pd.concat(parts_v).groupby(level=0).sum()]; parts_c = [pd.concat(parts_c).groupby(level=0).sum()]
+            parts_v = [pd.concat(parts_v).groupby(level=0).sum()]; parts_c = [pd.concat(parts_c).groupby(level=[0, 1]).sum()]
         print("chunk", ci + 1, "rows", n, "voxels~", sum(len(p) for p in parts_v), "%.0fs" % (time.time() - t0), flush=True)
-    vox = pd.concat(parts_v).groupby(level=0).sum(); cc = pd.concat(parts_c).groupby(level=0).sum()
+    vox = pd.concat(parts_v).groupby(level=0).sum(); cc = pd.concat(parts_c).groupby(level=[0, 1]).sum()
     ck = cc.index.get_level_values(0).to_numpy(); cl = cc.index.get_level_values(1).to_numpy(); cn = cc.to_numpy()
     order = np.lexsort((cl, -cn, ck)); ck, cl = ck[order], cl[order]
     first_idx = np.r_[0, np.where(np.diff(ck) != 0)[0] + 1]
