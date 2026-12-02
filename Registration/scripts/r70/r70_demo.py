@@ -6,7 +6,8 @@
 - 場面 1 の「正解で置いた点群」：2_initial の点（P をかけた入力）に G · P⁻¹ をかけたもの。G と P は記録から読む（1・2 は G1 と R49・R52 の記録の P、3 は G_C と R68 の記録の P）
 - 場面（指示書 §3-1）：1 参照＋正解の点群を回す 6 s／2 初期 3 s／3 作成の 16 候補 各 0.4 s／4 短い ICP の 16 候補 各 0.4 s／5 絞り込みの 4 候補を 2 × 2 に並べて 6 s／
   6 最終を回す 6 s。基準内の候補は緑の縁取り。値（e_Ω・採点）は `transforms.csv` から読む
-- 視点：場面 1・6 の回転以外は、参照の重心を中心にした仰角 35°・方位角 −60° の固定の視点。表示の範囲は参照の外接箱の最大の辺 × 0.75 の立方体（外の点は描かない）
+- 視点：場面 1・6 の回転以外は、参照の重心を中心にした仰角 35°・方位角 −60° の固定の視点（ax.dist 6）。表示の範囲は参照の外接箱の最大の辺 × 0.55 の立方体（外の点は描かない）
+- 文字は英語（DejaVu Sans）。日本語のフォント（Droid Sans Fallback）は英数字の字形を持たず、matplotlib 3.4.3 にフォントの代替が無いため
 - 1280 × 720、30 fps、ffmpeg の libx264（crf 23、yuv420p）。静止の場面は 1 枚を描いて同じ画を繰り返す
   ffmpeg は環境変数 R70_FFMPEG（sni-slam の環境の ffmpeg は libopenh264.so.5 が無く起動しないため、bim-ifc の環境の ffmpeg 8.1.1 を使った）
 - 確かめ（§3-3）：間引く前のフォルダで、6_final の変換（transforms.csv の T）を 2_initial の点にかけた点と `6_final/slam_final.ply` の点の差の最大
@@ -21,9 +22,9 @@ for p in ("Registration", "Registration/scripts", "Registration/scripts/r49", "R
     sys.path.insert(0, os.path.join(REPO, p))
 os.chdir(REPO)
 V = "/mnt/d/rizu/Obsidian-vault/MasterThesis_of_BIM_Vault/00_Coordination/Reports/assets"; OUTD = V + "/r70"
-DEMOS = {1: (V + "/r59_fig41", "Registration/output/fig/r59_fig41", "R59 成功例（M3・m3_cor_a・E2・k 0）"),
-         2: (V + "/r66_demo_select", "Registration/output/fig/r66_demo_select", "M3・f 0.6・m3_cor_c・E3・k 3（選択で失った）"),
-         3: (V + "/r68_demo", "Registration/output/fig/r68_demo", "CRASLAB・R2・q 0.75・異・k 1（選択で失った）")}
+DEMOS = {1: (V + "/r59_fig41", "Registration/output/fig/r59_fig41", "R59 success (M3, m3_cor_a, E2, k 0)"),
+         2: (V + "/r66_demo_select", "Registration/output/fig/r66_demo_select", "M3, f 0.6, m3_cor_c, E3, k 3 (lost at selection)"),
+         3: (V + "/r68_demo", "Registration/output/fig/r68_demo", "CRASLAB, R2, q 0.75, dissimilar added, k 1 (lost at selection)")}
 BLUE, ORANGE, GREEN = np.array([0, 114, 178]) / 255, np.array([230, 159, 0]) / 255, np.array([0, 158, 115]) / 255
 W, H, FPS = 1280, 720, 30
 
@@ -68,33 +69,31 @@ def apply(T, X):
 def main(n):
     import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
     from matplotlib import font_manager
-    fp = "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf"
-    if os.path.exists(fp):
-        font_manager.fontManager.addfont(fp); plt.rcParams["font.family"] = font_manager.FontProperties(fname=fp).get_name()
+    plt.rcParams["font.family"] = "DejaVu Sans"   # 文字は英語（日本語のフォントは英数字の字形を持たず、matplotlib 3.4 はフォントの代替が無い）
     t0 = time.time(); src, raw, title = DEMOS[n]; os.makedirs(OUTD, exist_ok=True)
     ref = sub(read_ply(src + "/1_gt/bim_reference.ply")); init = read_ply(src + "/2_initial/slam_initial.ply")
     G, P, info = truth(n); gt = sub(apply(G @ np.linalg.inv(P), init)); init_s = sub(init)
     st = {s: rows(src + "/" + s) for s in ("3_gen16", "4_icp16", "5_prune4", "6_final")}
     clouds = {s: [sub(read_ply(src + "/%s/%s" % (s, r["file"]))) for r in st[s]] for s in st}
-    c = ref.mean(0); hs = 0.75 * float((ref.max(0) - ref.min(0)).max())
+    c = ref.mean(0); hs = 0.55 * float((ref.max(0) - ref.min(0)).max())
     lim = [(c[i] - hs, c[i] + hs) for i in range(3)]
     def inside(X):
         return X[np.all((X >= [l[0] for l in lim]) & (X <= [l[1] for l in lim]), 1)]
-    def frame(panels, label, az=-60.0, foot="保存した計算結果の再生（オフライン）"):
+    def frame(panels, label, az=-60.0, foot="Replay of saved computation results (offline)"):
         fig = plt.figure(figsize=(W / 100, H / 100), dpi=100)
         k = len(panels); shape = (1, 1) if k == 1 else (2, 2)
         for i, (X, txt, good, sel) in enumerate(panels):
-            ax = fig.add_subplot(shape[0], shape[1], i + 1, projection="3d")
+            ax = fig.add_axes([0.0, 0.04, 1.0, 0.88] if k == 1 else [(i % 2) * 0.5, 0.48 - (i // 2) * 0.46, 0.5, 0.44], projection="3d")
             R = inside(ref); ax.scatter(R[:, 0], R[:, 1], R[:, 2], s=0.3, c=[BLUE], alpha=0.35, depthshade=False)
             if X is not None:
                 Y = inside(X); ax.scatter(Y[:, 0], Y[:, 1], Y[:, 2], s=0.4, c=[ORANGE], depthshade=False)
-            ax.set_xlim(*lim[0]); ax.set_ylim(*lim[1]); ax.set_zlim(*lim[2]); ax.view_init(elev=35, azim=az); ax.set_axis_off()
+            ax.set_xlim(*lim[0]); ax.set_ylim(*lim[1]); ax.set_zlim(*lim[2]); ax.view_init(elev=35, azim=az); ax.dist = 6.0; ax.set_axis_off()
             if txt:
                 ax.text2D(0.02, 0.93, txt, transform=ax.transAxes, fontsize=10 if k > 1 else 12, va="top")
             if good:
                 ax.add_artist(plt.Rectangle((0, 0), 1, 1, transform=ax.transAxes, fill=False, ec=GREEN, lw=6))
             if sel:
-                ax.text2D(0.02, 0.05, "選ばれた候補", transform=ax.transAxes, fontsize=10, color="k")
+                ax.text2D(0.02, 0.05, "selected", transform=ax.transAxes, fontsize=11, color="k")
         fig.text(0.01, 0.98, label, fontsize=14, va="top"); fig.text(0.5, 0.01, foot, fontsize=11, ha="center")
         fig.text(0.99, 0.98, title, fontsize=10, ha="right", va="top")
         fig.canvas.draw(); img = np.asarray(fig.canvas.buffer_rgba())[:, :, :3].copy(); plt.close(fig); return img
@@ -109,25 +108,25 @@ def main(n):
         shown.setdefault(scene, img)
     # 場面 1：参照＋正解の点群を回す
     for i in range(6 * FPS):
-        img = frame([(gt, None, False, False)], "参照（BIM、青）と、正解で置いた点群（橙）", az=-60 + 360.0 * i / (6 * FPS)); put(img, 1 / FPS, 1)
-    put(frame([(init_s, None, False, False)], "初期の位置（摂動をかけた点群）"), 3, 2)
+        img = frame([(gt, None, False, False)], "Reference (BIM, blue) and point cloud placed by the ground truth (orange)", az=-60 + 360.0 * i / (6 * FPS)); put(img, 1 / FPS, 1)
+    put(frame([(init_s, None, False, False)], "Initial position (perturbed point cloud)"), 3, 2)
     disp = {}
-    for scene, s, name, key in ((3, "3_gen16", "作成", None), (4, "4_icp16", "短い ICP", "score_short_record")):
+    for scene, s, name, key in ((3, "3_gen16", "Generation", None), (4, "4_icp16", "Short ICP", "score_short_record")):
         for i, r in enumerate(st[s]):
             sc = r.get(key) if key else None
             if s == "4_icp16" and not sc:
                 sc = r.get("score_short_recomputed")
-            txt = "候補 %d / %d   e_Ω %.2f m   採点 %s" % (i + 1, len(st[s]), float(r["eO_m"]), ("%.4f" % float(sc)) if sc else "—")
+            txt = "candidate %d / %d   e_Omega %.2f m   score %s" % (i + 1, len(st[s]), float(r["eO_m"]), ("%.4f" % float(sc)) if sc else "—")
             disp["%s|%d" % (s, i)] = {"eO": "%.2f" % float(r["eO_m"]), "score": ("%.4f" % float(sc)) if sc else None}
-            put(frame([(clouds[s][i], txt, r["correct_main"] == "1", False)], "%s（%d 候補）" % (name, len(st[s]))), 0.4, scene)
+            put(frame([(clouds[s][i], txt, r["correct_main"] == "1", False)], "%s (%d candidates); green frame = within the criterion" % (name, len(st[s]))), 0.4, scene)
     pan = []
     for i, r in enumerate(st["5_prune4"]):
-        pan.append((clouds["5_prune4"][i], "候補 %d   採点 %.4f   e_Ω %.2f m" % (i + 1, float(r["score_record"]), float(r["eO_m"])), r["correct_main"] == "1", r.get("selected") == "1"))
+        pan.append((clouds["5_prune4"][i], "candidate %d   score %.4f   e_Omega %.2f m" % (i + 1, float(r["score_record"]), float(r["eO_m"])), r["correct_main"] == "1", r.get("selected") == "1"))
         disp["5_prune4|%d" % i] = {"eO": "%.2f" % float(r["eO_m"]), "score": "%.4f" % float(r["score_record"])}
-    put(frame(pan, "絞り込み（4 候補）の採点"), 6, 5)
+    put(frame(pan, "Pruning (4 candidates) and their scores"), 6, 5)
     r = st["6_final"][0]; disp["6_final|0"] = {"eO": "%.2f" % float(r["eO_m"]), "eR": "%.2f" % float(r["eR_deg"])}
     for i in range(6 * FPS):
-        img = frame([(clouds["6_final"][0], "e_R %.2f°   e_Ω %.2f m" % (float(r["eR_deg"]), float(r["eO_m"])), r["correct_main"] == "1", False)], "選択（最終の 1 つ）",
+        img = frame([(clouds["6_final"][0], "e_R %.2f deg   e_Omega %.2f m" % (float(r["eR_deg"]), float(r["eO_m"])), r["correct_main"] == "1", False)], "Selection (final)",
                     az=-60 + 360.0 * i / (6 * FPS))
         put(img, 1 / FPS, 6)
     ff.stdin.close(); ff.wait()
