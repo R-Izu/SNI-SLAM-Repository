@@ -15,7 +15,7 @@
 - 摂動：R37 と同じ生成器（`default_rng(cfg["eval"]["seed"])` から `metrics.random_sim3(rng, cfg["eval"]["perturb"])` を 10 回。R49 の config の eval）
 - 方式：R49 の完全（`proposed`）、config は `r67_trial.cfg()`（source・reference だけ差し替え）。参照は切ったもの（LabeledCloud）をそのまま渡す
 - 記録：R66 と同じ（gen・short・score_short・selected_pre_icp・after_icp・scores・T_est・P）。誤差 `per_trial(T, P, G_C, Ω_R, None)`、基準内 e_R < 45°・e_Ω < 1.0 m
-使い方：python r68.py prep ／ run <all|rest> [並列数]
+使い方：python r68.py prep ／ run <all|rest> [並列数] [参照,…]（2026-12-02 追記：§5 S3 で R1 の「全」が 0/10 だったため、本人の判断で rest は R2 だけ回す）
 出力：`~/rizu/r68_data/`（inputs/・refs/・results/）、図 `Registration/output/diag/r68/`
 """
 import json, os, sys, time
@@ -133,11 +133,11 @@ def job(a):
     return a, {"T_est": T.tolist(), "P": P.tolist(), "time_s": dt, "diag": diag, "run_eO": float(e["eO"]), "run_eR": float(e["eR"]), "run_v": bool(e["v"])}
 
 
-def run(which, npar):
+def run(which, npar, refs=None):
     from failure_decomposition import provenance
     names = (["all"] if which == "all" else [n for n in ["q%s_%s" % (q, a) for q in QS for a in ADDS] + ["SC"]])
     have, todo = {}, []
-    for S in REFS:
+    for S in (refs or REFS):
         for n in names:
             p = "%s/results/%s_%s.json" % (OUT, S, n); have[(S, n)] = json.load(open(p)) if os.path.exists(p) else {"provenance": provenance(), "rows": {}}
             todo += [(S, n, k) for k in range(10) if str(k) not in have[(S, n)]["rows"]]
@@ -148,10 +148,10 @@ def run(which, npar):
             ok = r["run_v"] and r["run_eR"] < 45 and r["run_eO"] < 1.0
             print("done", i + 1, len(todo), a, "%.0fs" % r["time_s"], "eO %.3f eR %.1f ok %d" % (r["run_eO"], r["run_eR"], ok), "elapsed %.0fs" % (time.time() - t0), flush=True)
     if which == "all":
-        for S in REFS:
+        for S in (refs or REFS):
             rows = json.load(open("%s/results/%s_all.json" % (OUT, S)))["rows"].values()
             print("S3", S, "all ok", sum(bool(r["run_v"] and r["run_eR"] < 45 and r["run_eO"] < 1.0) for r in rows), "/ 10")
 
 
 if __name__ == "__main__":
-    {"prep": prep, "run": lambda: run(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 10)}[sys.argv[1]]()
+    {"prep": prep, "run": lambda: run(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 10, sys.argv[4].split(",") if len(sys.argv) > 4 else None)}[sys.argv[1]]()
