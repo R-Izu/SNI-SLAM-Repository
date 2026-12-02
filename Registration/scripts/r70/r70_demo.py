@@ -8,6 +8,7 @@
   6 最終を回す 6 s。基準内の候補は緑の縁取り。値（e_Ω・採点）は `transforms.csv` から読む
 - 視点：場面 1・6 の回転以外は、参照の重心を中心にした仰角 35°・方位角 −60° の固定の視点。表示の範囲は参照の外接箱の最大の辺 × 0.75 の立方体（外の点は描かない）
 - 1280 × 720、30 fps、ffmpeg の libx264（crf 23、yuv420p）。静止の場面は 1 枚を描いて同じ画を繰り返す
+  ffmpeg は環境変数 R70_FFMPEG（sni-slam の環境の ffmpeg は libopenh264.so.5 が無く起動しないため、bim-ifc の環境の ffmpeg 8.1.1 を使った）
 - 確かめ（§3-3）：間引く前のフォルダで、6_final の変換（transforms.csv の T）を 2_initial の点にかけた点と `6_final/slam_final.ply` の点の差の最大
 出力：`Reports/assets/r70/demo_<n>.mp4`・`demo_<n>_scene<m>.png`・`r70_info.json`
 使い方：python r70_demo.py <1,2,3>
@@ -98,7 +99,7 @@ def main(n):
         fig.text(0.99, 0.98, title, fontsize=10, ha="right", va="top")
         fig.canvas.draw(); img = np.asarray(fig.canvas.buffer_rgba())[:, :, :3].copy(); plt.close(fig); return img
     out = "%s/demo_%d.mp4" % (OUTD, n)
-    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (W, H), "-r", str(FPS), "-i", "-",
+    ff = subprocess.Popen([os.environ.get("R70_FFMPEG", "ffmpeg"), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (W, H), "-r", str(FPS), "-i", "-",
                            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", out], stdin=subprocess.PIPE)
     shown = {}; nfr = 0
     def put(img, sec, scene):
