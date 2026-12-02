@@ -7,7 +7,9 @@ R68 の集計（`r68_score.py`）の関数を、置き場所 `~/rizu/r69_data/` 
   どれにも入らなければ「それ以外」。表は「本物の部屋（S）」「隣の部屋（N）」「それ以外」
 - 図：参照 R2・q 0.75・q_N 1.0・k 0 の最後の 4 候補の Ω_R の点（G_C の座標）を、IFC の壁の上に色分けして重ねた上から見た図
 出力：`~/rizu/r69_data/trials.json`・`cover.json`、表 `Registration/output/diag/r69/tables.md`、図 `Registration/output/diag/r69/placement_R2_q0p75_n1p0_k0.png`
-使い方：python r69_score.py cover ／ trials ／ tables ／ figure
+export（R70 の 4 本目のため、2026-12-03）：参照 R2・q 0.75・q_N 1.0・k 0 を R59 と同じ 6 段階の形で書き出す（`r68_score.demo` と同じ手順、試行を指定）。
+  出力 `Registration/output/fig/r69_demo/`・`r69_demo_v0p10/`
+使い方：python r69_score.py cover ／ trials ／ tables ／ figure ／ export
 """
 import json, os, shutil, sys
 from collections import Counter
@@ -15,7 +17,7 @@ import numpy as np
 
 REPO = os.path.expanduser("~/rizu/SNI-SLAM")
 for p in ("Registration", "Registration/scripts", "Registration/scripts/r49", "Registration/scripts/r55", "Registration/scripts/r60", "Registration/scripts/r67",
-          "Registration/scripts/r68", "Registration/scripts/r69"):
+          "Registration/scripts/r68", "Registration/scripts/r69", "Registration/scripts/r59"):
     sys.path.insert(0, os.path.join(REPO, p))
 os.chdir(REPO)
 import r68 as X                                                 # noqa: E402
@@ -142,5 +144,46 @@ def figure():
     os.makedirs(DIAG, exist_ok=True); fig.tight_layout(); fig.savefig(DIAG + "/placement_R2_q0p75_n1p0_k0.png", dpi=110); plt.close(fig)
 
 
+def export(S="R2", n="q0p75_n1p0", k=0):
+    import csv
+    import r59_fig41 as F
+    import r60_fig41_voxel as V
+    import r67_trial as TR
+    from regbim import io_utils, metrics, preprocess
+    from r41_rescore import per_trial
+    setup()
+    rec = json.load(open("%s/results/%s_%s.json" % (OUT, S, n)))["rows"][str(k)]; P = np.asarray(rec["P"]); d = rec["diag"]; G = X.GC(); om = np.load("%s/refs/omega_%s.npy" % (OUT, S))
+    cfg = TR.cfg(); src = io_utils.load_source_cloud({"source": {"type": "points_ply", "mesh_path": "%s/inputs/%s_%s.ply" % (OUT, S, n)}}); dst = S68.ref_cloud(S)
+    sp = preprocess.prepare(metrics.transform_cloud(src, P), cfg); ref = np.asarray(dst.points)
+    D = "Registration/output/fig/r69_demo"; os.makedirs(D, exist_ok=True); F.OUT = D
+    def put(folder, name, pts, rgb):
+        os.makedirs(os.path.join(D, folder), exist_ok=True); F.write_ply(os.path.join(D, folder, name), pts, rgb)
+    put("1_gt", "bim_reference.ply", ref, F.BLUE); put("2_initial", "slam_initial.ply", sp.points, F.ORANGE)
+    F.preview(os.path.join(D, "1_gt", "preview_top.png"), ref, [], "1_gt (CRASLAB reference %s)" % S); F.preview(os.path.join(D, "2_initial", "preview_top.png"), ref, [sp.points], "2_initial")
+    order4 = list(np.argsort(-np.asarray(d["scores"], dtype=float), kind="stable")); top = int(order4[0])
+    for folder, Ts in (("3_gen16", d["gen"]), ("4_icp16", d["short"]), ("5_prune4", d["after_icp"]), ("6_final", [rec["T_est"]])):
+        rows, clouds = [], []
+        for i, Tm in enumerate(Ts):
+            Tm = np.asarray(Tm, dtype=np.float64); pts = metrics.apply_sim3(Tm, sp.points); clouds.append(pts)
+            name = "slam_final.ply" if folder == "6_final" else "cand_%02d.ply" % i; put(folder, name, pts, F.ORANGE)
+            e = per_trial(Tm, P, G, om, None); _, _, s_ = metrics.decompose_sim3(Tm)
+            row = {"cand": i, "file": name, "yaw_index": (i // 4 if folder in ("3_gen16", "4_icp16") else (i if folder == "5_prune4" else top)),
+                   "rank_in_record": (i % 4 + 1 if folder in ("3_gen16", "4_icp16") else (order4.index(i) + 1 if folder == "5_prune4" else 1)),
+                   **{"T%d%d" % (a, b): float(Tm[a, b]) for a in range(4) for b in range(4)}, "scale": float(s_), "eR_deg": float(e["eR"]), "eO_m": float(e["eO"]),
+                   "correct_main": int(bool(e["v"] and e["eR"] < 45 and e["eO"] < 1.0))}
+            if folder == "4_icp16":
+                row["score_short_record"] = float(d["score_short"][i])
+            if folder == "5_prune4":
+                row["score_record"] = float(d["scores"][i]); row["selected"] = int(i == top)
+            if folder == "6_final":
+                row["score_record"] = float(d["scores"][top]); row["T_est_eq_after_icp_top"] = int(np.array_equal(Tm, np.asarray(d["after_icp"][top])))
+            rows.append(row)
+        with open(os.path.join(D, folder, "transforms.csv"), "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0].keys())); w.writeheader(); w.writerows(rows)
+        F.preview(os.path.join(D, folder, "preview_top.png"), ref, clouds, "%s (%d)" % (folder, len(Ts)))
+    json.dump({"selected": {"ref": S, "input": n, "k": k}}, open(D + "/_info.json", "w"), indent=1)
+    V.SRC = D; V.main(0.10); print("export", S, n, k)
+
+
 if __name__ == "__main__":
-    {"cover": cover, "trials": trials, "tables": tables, "figure": figure}[sys.argv[1]]()
+    {"cover": cover, "trials": trials, "tables": tables, "figure": figure, "export": export}[sys.argv[1]]()

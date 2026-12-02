@@ -2,7 +2,8 @@
 
 - 描き方：matplotlib の 3 次元の散布図（Agg）。Open3D の `OffscreenRenderer` は WSL で GLX のエラー（GLXBadFBConfig）で落ちたため（指示書 §3-2 の代わりの手段）
 - 入力：書き出し済みのフォルダ（voxel 0.10 m の版）。点は各雲から最大 20,000 点（`default_rng(0)`）
-  1：R59 の成功例 `Reports/assets/r59_fig41/`、2：M3 の選択の失敗 `Reports/assets/r66_demo_select/`、3：CRASLAB の選択の失敗 `Reports/assets/r68_demo/`
+  1：R59 の成功例 `Reports/assets/r59_fig41/`、2：M3 の選択の失敗 `Reports/assets/r66_demo_select/`、3：CRASLAB の選択の失敗 `Reports/assets/r68_demo/`、
+  4（2026-12-03 追加）：R69 の R2・q 0.75・q_N 1.0・k 0 `Reports/assets/r69_demo/`（`r69_score.py export`）
 - 場面 1 の「正解で置いた点群」：2_initial の点（P をかけた入力）に G · P⁻¹ をかけたもの。G と P は記録から読む（1・2 は G1 と R49・R52 の記録の P、3 は G_C と R68 の記録の P）
 - 場面（指示書 §3-1）：1 参照＋正解の点群を回す 6 s／2 初期 3 s／3 作成の 16 候補 各 0.4 s／4 短い ICP の 16 候補 各 0.4 s／5 絞り込みの 4 候補を 2 × 2 に並べて 6 s／
   6 最終を回す 6 s。基準内の候補は緑の縁取り。値（e_Ω・採点）は `transforms.csv` から読む
@@ -24,7 +25,8 @@ os.chdir(REPO)
 V = "/mnt/d/rizu/Obsidian-vault/MasterThesis_of_BIM_Vault/00_Coordination/Reports/assets"; OUTD = V + "/r70"
 DEMOS = {1: (V + "/r59_fig41", "Registration/output/fig/r59_fig41", "R59 success (M3, m3_cor_a, E2, k 0)"),
          2: (V + "/r66_demo_select", "Registration/output/fig/r66_demo_select", "M3, f 0.6, m3_cor_c, E3, k 3 (lost at selection)"),
-         3: (V + "/r68_demo", "Registration/output/fig/r68_demo", "CRASLAB, R2, q 0.75, dissimilar added, k 1 (lost at selection)")}
+         3: (V + "/r68_demo", "Registration/output/fig/r68_demo", "CRASLAB, R2, q 0.75, dissimilar added, k 1 (lost at selection)"),
+         4: (V + "/r69_demo", "Registration/output/fig/r69_demo", "CRASLAB, R2, q 0.75, q_N 1.0, k 0 (final placed in R3)")}
 BLUE, ORANGE, GREEN = np.array([0, 114, 178]) / 255, np.array([230, 159, 0]) / 255, np.array([0, 158, 115]) / 255
 W, H, FPS = 1280, 720, 30
 
@@ -56,9 +58,9 @@ def truth(n):
         info = json.load(open(DEMOS[2][1] + "/_info.json")); t, k = info["selected"]["target"], info["selected"]["k"]
         G = np.asarray(real_criteria(t.split("__")[0])[1]); P = np.asarray(json.load(open(os.path.expanduser("~/rizu/r52_data/results/f0p6/%s.json" % t)))["rows"][str(k)]["P"])
     else:
-        info = json.load(open(DEMOS[3][1] + "/_info.json")); s = info["selected"]
+        info = json.load(open(DEMOS[n][1] + "/_info.json")); s = info["selected"]; base = "r68_data" if n == 3 else "r69_data"
         G = np.asarray(json.load(open(os.path.expanduser("~/rizu/craslab/r67b.json")))["G_C"])
-        P = np.asarray(json.load(open(os.path.expanduser("~/rizu/r68_data/results/%s_%s.json" % (s["ref"], s["input"]))))["rows"][str(s["k"])]["P"])
+        P = np.asarray(json.load(open(os.path.expanduser("~/rizu/%s/results/%s_%s.json" % (base, s["ref"], s["input"]))))["rows"][str(s["k"])]["P"])
     return G, P, info
 
 
