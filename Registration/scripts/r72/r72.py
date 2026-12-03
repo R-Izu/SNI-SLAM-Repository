@@ -6,7 +6,10 @@
   中心は範囲の外接箱の中心（M3 は区画の正方形の外接箱）。0.35 m 広げた範囲：CRASLAB は各辺を 0.35 m、M3 は区画の和から 0.35 m 以内（0.01 m の格子の距離変換）
 - 壁の面の点：壁のラベルの点のうち、広げた範囲の中にあり、法線が水平（|n_z| ≤ 0.1）で、水平の法線 n が中心の側を向く（n · (c − p) > 0）もの
 - 線：法線の向きを 1° に丸めた角 a、面の位置 u = p · n_a を 0.01 m に丸めた値で面を分け、面ごとに面に沿う座標 v を 0.05 m の区間に分け、点のある区間の中央を線の点にする（線の点 1 つ ＝ 長さ 0.05 m）
-- 開口：扉・窓のラベルの点（法線は問わない）で広げた範囲の中にあるものから、水平に 0.20 m 以内にある線の点を「開口の線」とし、壁の線から除く
+- 開口：扉・窓のラベルの点（法線は問わない）のうち、広げた範囲の中にあり、平面図の切断の高さ（範囲の中の床のラベルの点の z の中央値 + 0.95〜1.45 m）にあるものから、
+  水平に 0.20 m 以内にある線の点を「開口の線」とし、壁の線から除く
+  （2026-12-03 直し：最初の実装は高さを問わなかった。CRASLAB の部屋の境の壁と東の壁は長さ全体に高い位置の窓（z 2.29〜2.77 m）があり、壁の線がまるごと開口になったため、
+  一致度を出す前に切断の高さを入れた）
 §3-2 一致度：X の線の点を、X の重心のまわりに θ 回し、重心を Y の重心に合わせ、さらに (t_x, t_y) 動かす。θ 0〜359°（1°）、t ±1.0 m（0.05 m）。
   距離は 0.01 m の格子の距離変換で引く（格子に丸める誤差は 0.01 m の格子の半対角まで）。a・b・一致度 2ab/(a+b)。同点は θ・t_x・t_y の小さい方。
   記録：最大と、0°・90°・180°・270° の ±15° の窓ごとの最大（自己一致は 90°・180°・270° だけ）。各姿勢で、X の開口の線のうち Y の開口の線から 0.30 m 以内の長さと、その逆
@@ -73,12 +76,13 @@ def lines():
         key = np.unique(np.stack([ang, u, v], 1), axis=0)
         a_ = np.radians(key[:, 0]); n_ = np.stack([np.cos(a_), np.sin(a_)], 1); t_ = np.stack([-n_[:, 1], n_[:, 0]], 1)
         pts = n_ * (key[:, 1:2] * 0.01) + t_ * ((key[:, 2:3] + 0.5) * STEP)
-        op = ins & np.isin(L, [NAME_TO_ID["door"], NAME_TO_ID["window"]])
+        zf = float(np.median(P[ins & (L == NAME_TO_ID["floor"]), 2]))
+        op = ins & np.isin(L, [NAME_TO_ID["door"], NAME_TO_ID["window"]]) & (P[:, 2] >= zf + 0.95) & (P[:, 2] <= zf + 1.45)
         isop = (cKDTree(xy[op]).query(pts, k=1)[0] <= 0.20) if op.any() else np.zeros(len(pts), bool)
         face = np.unique(key[:, :2], axis=0, return_inverse=True)[1]
         np.savez_compressed("%s/lines/%s.npz" % (OUT, room), wall=pts[~isop], wall_ang=key[~isop, 0], wall_face=face[~isop], opening=pts[isop], opening_ang=key[isop, 0],
                             center=c, n_wall_points=len(idx))
-        info[room] = {"center": c.tolist(), "n_wall_surface_points": int(len(idx)), "wall_len_m": float((~isop).sum() * STEP), "opening_len_m": float(isop.sum() * STEP),
+        info[room] = {"center": c.tolist(), "floor_z": zf, "n_opening_points_cut": int(op.sum()), "n_wall_surface_points": int(len(idx)), "wall_len_m": float((~isop).sum() * STEP), "opening_len_m": float(isop.sum() * STEP),
                       "n_faces": int(face.max() + 1), "wall_len_by_dir_m": {d: float(((~isop) & (np.abs(((key[:, 0] - a0 + 180) % 360) - 180) <= 45)).sum() * STEP)
                                                                          for d, a0 in (("+x", 0), ("+y", 90), ("-x", 180), ("-y", 270))}}
         print(room, info[room], flush=True)
