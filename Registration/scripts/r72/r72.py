@@ -23,7 +23,7 @@ from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 
 REPO = os.path.expanduser("~/rizu/SNI-SLAM")
-for p in ("Registration", "Registration/scripts", "Registration/scripts/r49", "Registration/scripts/r67", "Registration/scripts/r68"):
+for p in ("Registration", "Registration/scripts", "Registration/scripts/r49", "Registration/scripts/r60", "Registration/scripts/r67", "Registration/scripts/r68"):
     sys.path.insert(0, os.path.join(REPO, p))
 os.chdir(REPO)
 import r68 as X                                                 # noqa: E402
