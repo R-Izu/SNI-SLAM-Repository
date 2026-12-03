@@ -94,11 +94,11 @@ def lines():
         for ax, room in zip(axs, rooms):
             z = np.load("%s/lines/%s.npz" % (OUT, room)); _, _, rect = range_of(room)
             for (x0, x1, y0, y1) in rect:
-                ax.fill([x0, x1, x1, x0], [y0, y0, y1, y1], color="#eeeeee", lw=0)
+                ax.fill([x0, x1, x1, x0], [y0, y0, y1, y1], color="#eeeeee", lw=0, zorder=0)   # matplotlib 3.4 は塗りを散布図の後に描くので zorder で下に
             for d, a0 in (("+x", 0), ("+y", 90), ("-x", 180), ("-y", 270)):
                 s = np.abs(((z["wall_ang"] - a0 + 180) % 360) - 180) <= 45
-                ax.scatter(z["wall"][s, 0], z["wall"][s, 1], s=2, c=col[d], label="wall, normal %s (%.1f m)" % (d, s.sum() * STEP))
-            ax.scatter(z["opening"][:, 0], z["opening"][:, 1], s=4, c="k", marker="x", label="opening (%.1f m)" % (len(z["opening"]) * STEP))
+                ax.scatter(z["wall"][s, 0], z["wall"][s, 1], s=2, c=col[d], zorder=2, label="wall, normal %s (%.1f m)" % (d, s.sum() * STEP))
+            ax.scatter(z["opening"][:, 0], z["opening"][:, 1], s=4, c="k", marker="x", zorder=3, label="opening (%.1f m)" % (len(z["opening"]) * STEP))
             ax.plot(*z["center"], "k+", ms=12); ax.set_aspect("equal"); ax.legend(fontsize=7, loc="best"); ax.set_title("%s %s: inner wall lines" % (name, room), fontsize=9)
         fig.tight_layout(); fig.savefig("%s/lines_%s.png" % (DIAG, name), dpi=110); plt.close(fig)
 
