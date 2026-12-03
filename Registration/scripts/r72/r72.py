@@ -116,7 +116,7 @@ def match_one(a):
         return ndi.distance_transform_edt(m) * GR
     DY = raster(Yw); K = int(round(STEP / GR)); offs = np.arange(-20, 21) * K; tvals = np.arange(-20, 21) * STEP
     def look(D, ij):   # ij (n, 2) を基準に offs の全組み合わせ → (41, 41, n)
-        I = ij[:, 0][None, None, :] + offs[:, None, None]; J = ij[:, 1][None, None, :] + offs[None, :, None]
+        I = ij[:, 0][None, None, :] + offs[:, None, None]; J = ij[:, 1][None, None, :] + offs[None, :, None]; I, J = np.broadcast_arrays(I, J)
         ok = (I >= 0) & (J >= 0) & (I < shp[0]) & (J < shp[1]); out = np.full(I.shape, np.inf); out[ok] = D[I[ok], J[ok]]; return out
     iy = np.floor((Yw - lo) / GR).astype(int); best = {d: [] for d in DISTS}
     for th in range(360):
