@@ -167,7 +167,7 @@ def match():
 - 確かめ（§4-5）：A の点の遠い壁の線（N の §3-1 の線のうち遠い壁の面の線の点）からの水平の距離、B の点の同じ距離、
   N の壁の区画（R66 の規則、δ 0.3 m）のうち S＋B0＋A・S＋B0＋B で覆われ S＋B0 で覆われないものの数（差 ＝ |n_A − n_B| / max(n_A, n_B)）、C_wall(S)
 - N の壁の区画の 4 つの壁への割り当て：区画の向き（±x は x の壁、±y は y の壁）が合い、壁の位置から 0.5 m 以内で最も近い壁。どれにも入らなければ「その他」
-使い方：python r72.py prep4 ／ checks4 [R3 の q] ／ inputs4 [R3 の q] ／ run4 <r3q|pairs> ／ score4 ／ diag4（§4-5 が外れたときの内訳） ／ tables3
+使い方：python r72.py prep4 ／ prep4b（§10） ／ checks4 [R3 の q] ／ inputs4 [R3 の q] ／ run4 <r3q|pairs> ／ score4 ／ diag4（§4-5 が外れたときの内訳） ／ tables3
 """
 PAIRS4 = {1: ("R3", "R2"), 2: ("R2", "R3"), 3: ("R2", "R1"), 4: ("R1", "R2")}; QS4 = {"R2": "0p75", "R1": "0p9"}; R3Q = ["0p75", "0p9", "1p0"]
 
@@ -253,13 +253,13 @@ def prep4():
 
 def inputs_of(pr, q=None):
     S, N = PAIRS4[pr]; q = q or QS4[S]; s = "%s_q%s_Sonly" % (S, q)
-    return {"Sonly": [s], "B0": [s, "p%d_B0" % pr], "B0A": [s, "p%d_B0" % pr, "p%d_A" % pr], "B0B": [s, "p%d_B0" % pr, "p%d_B" % pr], "dif": [s, "%s_dif" % S]}
+    return {"Sonly": [s], "B0": [s, "p%d_B0" % pr], "B0A": [s, "p%d_B0" % pr, "p%d_A%s" % (pr, SUF)], "B0B": [s, "p%d_B0" % pr, "p%d_B%s" % (pr, SUF)], "dif": [s, "%s_dif" % S]}
 
 
 def run_name(pr, inp, q=None):
     """結果の名前（参照 S、入力の名前）。S のみ・異は組によらず S と q で決まる"""
     S, N = PAIRS4[pr]; q = q or QS4[S]
-    return S, ("q%s_Sonly" % q if inp == "Sonly" else ("q%s_dif" % q if inp == "dif" else "q%s_p%d_%s" % (q, pr, inp)))
+    return S, ("q%s_Sonly" % q if inp == "Sonly" else ("q%s_dif" % q if inp == "dif" else "q%s_p%d_%s%s" % (q, pr, inp, SUF if inp in ("B0A", "B0B") else "")))
 
 
 def checks4(r3q=None):
@@ -276,7 +276,7 @@ def checks4(r3q=None):
             cand = [(abs(c["rep"][1] - pos[k]), k) for k in ("shared", "far")] if c["ori"] in ("+y", "-y") else [(abs(c["rep"][0] - pos[k]), k) for k in ("west", "east")]
             d, k = min(cand); asg.append(k if d <= 0.5 else "other")
         asg = np.array(asg); tf = cKDTree(wl["far"]["line"])
-        dA = tf.query(Y[sets["p%d_A" % pr], :2], k=1)[0]; dB = tf.query(Y[sets["p%d_B" % pr], :2], k=1)[0]
+        dA = tf.query(Y[sets["p%d_A%s" % (pr, SUF)], :2], k=1)[0]; dB = tf.query(Y[sets["p%d_B%s" % (pr, SUF)], :2], k=1)[0]
         for q in ([r3q] if (S == "R3" and r3q) else (R3Q if S == "R3" else [QS4[S]])):
             cov = {}
             for nm, parts in inputs_of(pr, q).items():
@@ -288,7 +288,7 @@ def checks4(r3q=None):
                    "S_same": cov["B0A"]["C_wall_S"] == cov["B0B"]["C_wall_S"]}
             cS0 = np.array([(X.ROOMS[S][0] + X.ROOMS[S][1]) / 2, (X.ROOMS[S][2] + X.ROOMS[S][3]) / 2])
             qd = lambda d: {"median": float(np.median(d)), "q25": float(np.percentile(d, 25)), "q75": float(np.percentile(d, 75))}
-            parts = ("p%d_B0" % pr, "p%d_A" % pr, "p%d_B" % pr, "%s_dif" % S)
+            parts = ("p%d_B0" % pr, "p%d_A%s" % (pr, SUF), "p%d_B%s" % (pr, SUF), "%s_dif" % S)
             res["%d|%s" % (pr, q)] = {"pair": pr, "S": S, "N": N, "q": q, "A_within_0.30_of_far_line": float((dA <= 0.30).mean()), "B_within_1.0_of_far_line": int((dB <= 1.0).sum()),
                                       "B_min_dist_far_line": float(dB.min()) if len(dB) else None, "new_cells_A": newA, "new_cells_B": newB,
                                       "new_cells_diff_frac": float(abs(newA - newB) / max(newA, newB, 1)), "C_wall_S_B0A": cov["B0A"]["C_wall_S"], "C_wall_S_B0B": cov["B0B"]["C_wall_S"],
@@ -298,14 +298,14 @@ def checks4(r3q=None):
                                       "added_by_class": {p: {n: int((lab[sets[p]] == i).sum()) for i, n in enumerate(CLASS_NAMES)} for p in parts}}
             r = res["%d|%s" % (pr, q)]
             print(pr, q, chk, {k: r[k] for k in ("A_within_0.30_of_far_line", "B_within_1.0_of_far_line", "new_cells_A", "new_cells_B", "new_cells_diff_frac", "C_wall_S_B0A", "C_wall_S_B0B")}, flush=True)
-    json.dump(res, open(OUT + "/checks4%s.json" % ("" if r3q is None else "_" + r3q), "w"), indent=1)
+    json.dump(res, open(OUT + "/checks4%s%s.json" % ("b" if SUF else "", "" if r3q is None else "_" + r3q), "w"), indent=1)
     import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
     fig, axs = plt.subplots(2, 4, figsize=(20, 13)); rg = np.random.default_rng(0)
     for col_, (pr, (S, N)) in enumerate(PAIRS4.items()):
         q = r3q if (S == "R3" and r3q) else (R3Q[0] if S == "R3" else QS4[S]); wl = n_walls(S, N)
         for row_, ad in enumerate(("A", "B")):
             ax = axs[row_, col_]
-            for p, cc_, lb in (("%s_q%s_Sonly" % (S, q), "#999999", "S_q"), ("p%d_B0" % pr, "#0072B2", "B0"), ("p%d_%s" % (pr, ad), "#D55E00", ad)):
+            for p, cc_, lb in (("%s_q%s_Sonly" % (S, q), "#999999", "S_q"), ("p%d_B0" % pr, "#0072B2", "B0"), ("p%d_%s%s" % (pr, ad, SUF), "#D55E00", ad + ("'" if SUF else ""))):
                 i = sets[p]; i = rg.choice(i, min(len(i), 20000), replace=False); ax.scatter(Y[i, 0], Y[i, 1], s=0.3, c=cc_, label="%s (%d)" % (lb, len(sets[p])))
             for k, cc_ in (("shared", "k"), ("far", "m"), ("west", "g"), ("east", "g")):
                 ln = wl[k]["line"]; ax.scatter(ln[:, 0], ln[:, 1], s=2, c=cc_, zorder=3)
@@ -313,7 +313,7 @@ def checks4(r3q=None):
                 x0, x1, y0, y1 = X.ROOMS[n]; ax.plot([x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0], "-", c="0.6", lw=0.6)
             ax.set_xlim(-1, 9.5); ax.set_ylim(-5, 21); ax.set_aspect("equal"); ax.legend(markerscale=15, fontsize=7, loc="upper left")
             ax.set_title("pair %d: S=%s (q %s), N=%s, S+B0+%s\nlines: shared (black), far (magenta), side (green)" % (pr, S, q.replace("p", "."), N, ad), fontsize=9)
-    fig.tight_layout(); fig.savefig("%s/inputs4%s.png" % (DIAG, "" if r3q is None else "_" + r3q), dpi=100); plt.close(fig)
+    fig.tight_layout(); fig.savefig("%s/inputs4%s%s.png" % (DIAG, "b" if SUF else "", "" if r3q is None else "_" + r3q), dpi=100); plt.close(fig)
     return res
 
 
@@ -419,7 +419,7 @@ def score4():
         for u in r["uses"]:
             byuse.setdefault((u["pair"], u["input"]), []).append(r)
     md = ["#### R3 の q（S のみ、150,000 点）", "", "| q | 成功 |", "|---|---|"] + ["| %s | %d / 10 |" % (q.replace("p", "."), r3["success"][q]) for q in R3Q] + ["", "選んだ q：%s" % r3["q"], ""]
-    IJ = {"Sonly": "S のみ", "B0": "S＋B0", "B0A": "S＋B0＋A", "B0B": "S＋B0＋B", "dif": "S＋異"}
+    IJ = {"Sonly": "S のみ", "B0": "S＋B0", "B0A": "S＋B0＋A′", "B0B": "S＋B0＋B", "dif": "S＋異"}
     md += ["#### 組 × 入力", "", "| 組 | S | N | 入力 | 入力の名前 | 成功 | 分類（成功/作成/短い ICP/絞り込み/選択） | 最後の 4 候補に基準内 | 作成直後の 16 候補に基準内 | b gen | b after | l | Δρ | 最終の置かれた部屋 | 最後の 4 候補の置かれた部屋 |",
            "|---" * 15 + "|"]
     for pr, (S, N) in PAIRS4.items():
@@ -484,20 +484,66 @@ def diag4():
         asg = np.array(asg); q = QS4.get(S, R3Q[0]); base = np.concatenate([sets["%s_q%s_Sonly" % (S, q)], sets["p%d_B0" % pr]])
         o0 = cKDTree(Y[base]).query(rN, k=1)[0] <= 0.30; e = {"q_used": q}
         for ad in ("A", "B"):
-            idx = np.concatenate([base, sets["p%d_%s" % (pr, ad)]]); o = cKDTree(Y[idx]).query(rN, k=1)[0] <= 0.30; new = o & ~o0
-            pts = Y[sets["p%d_%s" % (pr, ad)]]
+            idx = np.concatenate([base, sets["p%d_%s%s" % (pr, ad, SUF)]]); o = cKDTree(Y[idx]).query(rN, k=1)[0] <= 0.30; new = o & ~o0
+            pts = Y[sets["p%d_%s%s" % (pr, ad, SUF)]]
             e[ad] = {"new_cells_by_wall": {k: int((new & (asg == k)).sum()) for k in ("shared", "far", "west", "east", "other")},
                      "points_near_west_0.30": int((np.abs(pts[:, 0] - pos["west"]) <= 0.30).sum()), "points_near_east_0.30": int((np.abs(pts[:, 0] - pos["east"]) <= 0.30).sum()),
                      "y_range": [float(pts[:, 1].min()), float(pts[:, 1].max())] if len(pts) else None}
         e["N_wall_cells_by_wall"] = {k: int((asg == k).sum()) for k in ("shared", "far", "west", "east", "other")}
         e["walls"] = {k: {kk: vv for kk, vv in wl[k].items() if kk != "line"} for k in wl}
         out[pr] = e; print(pr, json.dumps(e), flush=True)
-    json.dump(out, open(OUT + "/diag4.json", "w"), indent=1)
+    json.dump(out, open(OUT + "/diag4%s.json" % ("b" if SUF else ""), "w"), indent=1)
+
+
+# ---------------- §10 A′（遠い壁の中央の区間） ----------------
+"""§10（2026-12-03、指示書 R72 §10-2。位置合わせの前の直し。回す前に固定した実装）
+- A′：A（§4 の規則の、間引く前の点）のうち、遠い壁の線の中点（遠い壁の線の点の x の最小と最大の中央）を中心に、x が ±L/2 の中にある点
+- L は 0.05 m から遠い壁の線の長さ（x の最大 − 最小、0.05 m の倍数に切り上げ）まで 0.05 m 刻みで全部試し、|n_A′ − n_B| が最小の L（同じなら短い方）
+  - 各 L で M = min(A′ の点、B の点（§4 の規則の、間引く前）、20,000)。A′・B とも `default_rng(0)` で M 点（選んだ点の番号を並べてから）
+  - n は、S_q＋B0 で覆われず、S_q＋B0＋（足した点）で覆われる N の壁の区画の数（R66 の区画、δ 0.3 m）。組 1 は R3 の q の候補の最初（0.75）の S_q で探す
+    （§4 の確かめで、n_A・n_B は R3 の q によらず同じだった）
+- 入力の名前：S＋B0＋A′ は `q<q>_p<組>_B0A2`、S＋B0＋B（M 点）は `q<q>_p<組>_B0B2`。S のみ・S＋B0・S＋異は §4 のまま
+- §4-5 の確かめは A を A′ に、B を M 点の B に読み替えて当て直す（`checks4b.json`、図 `inputs4b.png`）
+"""
+SUF = "2"
+
+
+def pools(pr, Y, lab):
+    from regbim.labels import NAME_TO_ID
+    S, N = PAIRS4[pr]; wl = n_walls(S, N); W = NAME_TO_ID["wall"]
+    ys, yf, xw, xe = wl["shared"]["pos"], wl["far"]["pos"], wl["west"]["pos"], wl["east"]["pos"]
+    npt = X.inbox(Y, X.box(N)) & ~X.inbox(Y, X.box(S)); dep = abs(yf - ys); front = np.abs(Y[:, 1] - ys) < dep / 2
+    side = (np.abs(Y[:, 0] - xw) <= 0.30) | (np.abs(Y[:, 0] - xe) <= 0.30); wall = lab == W
+    A = npt & wall & (np.abs(Y[:, 1] - yf) <= 0.30) & ~side
+    B = npt & wall & side & ~front & (np.abs(Y[:, 1] - yf) > 1.0)
+    return wl, np.where(A)[0], np.where(B)[0]
+
+
+def prep4b():
+    P, L, Y, lab = cloud2cm(); sets = dict(np.load(OUT + "/sets.npz")); info = {}
+    for pr, (S, N) in PAIRS4.items():
+        wl, Ai, Bi = pools(pr, Y, lab); fl = wl["far"]["line"]; x0, x1 = fl[:, 0].min(), fl[:, 0].max(); xm = (x0 + x1) / 2; Lf = x1 - x0
+        cN = [c for c in json.load(open("%s/cells_%s.json" % (OUT, N)))["cells"] if c["cls"] == "wall"]; rN = np.array([c["rep"] for c in cN])
+        q = QS4.get(S, R3Q[0]); base = np.concatenate([sets["%s_q%s_Sonly" % (S, q)], sets["p%d_B0" % pr]])
+        o0 = cKDTree(Y[base]).query(rN, k=1)[0] <= 0.30; free = ~o0
+        def newc(idx):
+            return int((free & (cKDTree(Y[idx]).query(rN, k=1)[0] <= 0.30)).sum()) if len(idx) else 0
+        scan = []; best = None
+        for i in range(1, int(np.ceil(Lf / 0.05 - 1e-9)) + 1):
+            Lc = round(i * 0.05, 2); Ap = Ai[np.abs(Y[Ai, 0] - xm) <= Lc / 2]; M = min(len(Ap), len(Bi), 20000)
+            a, b = pick(Ap, M), pick(Bi, M); na, nb = newc(a), newc(b); scan.append({"L": Lc, "n_A2_pool": int(len(Ap)), "M": M, "n_A2": na, "n_B": nb})
+            if best is None or abs(na - nb) < abs(best[0]["n_A2"] - best[0]["n_B"]):
+                best = (scan[-1], a, b)
+        s0, a, b = best; sets["p%d_A2" % pr] = a; sets["p%d_B2" % pr] = b
+        info[pr] = {"far_line_x": [float(x0), float(x1)], "far_line_mid_x": float(xm), "far_line_len_m": float(Lf), "chosen": s0, "L_over_far_len": s0["L"] / Lf,
+                    "n_A_pool": int(len(Ai)), "n_B_pool": int(len(Bi)), "scan": scan}
+        print(pr, S, N, "far len %.2f" % Lf, "chosen", s0, "ratio %.3f" % (s0["L"] / Lf), flush=True)
+    np.savez_compressed(OUT + "/sets.npz", **sets); json.dump(info, open(OUT + "/prep4b.json", "w"), indent=1)
 
 
 if __name__ == "__main__":
     a = sys.argv
     {"lines": lines, "match": match, "prep4": prep4, "checks4": lambda: checks4(a[2] if len(a) > 2 else None), "inputs4": lambda: write_inputs(a[2] if len(a) > 2 else None),
      "run4": lambda: run4(a[2], int(a[3]) if len(a) > 3 else 10),
-     "score4": score4, "tables3": tables3, "diag4": diag4}[a[1]]()
+     "score4": score4, "tables3": tables3, "diag4": diag4, "prep4b": prep4b}[a[1]]()
 
