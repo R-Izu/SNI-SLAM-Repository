@@ -167,7 +167,7 @@ def match():
 - 確かめ（§4-5）：A の点の遠い壁の線（N の §3-1 の線のうち遠い壁の面の線の点）からの水平の距離、B の点の同じ距離、
   N の壁の区画（R66 の規則、δ 0.3 m）のうち S＋B0＋A・S＋B0＋B で覆われ S＋B0 で覆われないものの数（差 ＝ |n_A − n_B| / max(n_A, n_B)）、C_wall(S)
 - N の壁の区画の 4 つの壁への割り当て：区画の向き（±x は x の壁、±y は y の壁）が合い、壁の位置から 0.5 m 以内で最も近い壁。どれにも入らなければ「その他」
-使い方：python r72.py prep4 ／ checks4 [R3 の q] ／ inputs4 [R3 の q] ／ run4 <r3q|pairs> ／ score4
+使い方：python r72.py prep4 ／ checks4 [R3 の q] ／ inputs4 [R3 の q] ／ run4 <r3q|pairs> ／ score4 ／ diag4（§4-5 が外れたときの内訳） ／ tables3
 """
 PAIRS4 = {1: ("R3", "R2"), 2: ("R2", "R3"), 3: ("R2", "R1"), 4: ("R1", "R2")}; QS4 = {"R2": "0p75", "R1": "0p9"}; R3Q = ["0p75", "0p9", "1p0"]
 
@@ -363,8 +363,141 @@ def run4(which, npar=10):
         qq = next((q for q in R3Q if res[q] >= 9), None); json.dump({"success": res, "q": qq}, open(OUT + "/r3q.json", "w"), indent=1); print("R3 q", res, "->", qq, "S3" if qq is None else "")
 
 
+def score4():
+    """§5・§6：試行ごとの値（R69 の trials.json と同じ欄に組・入力・置かれた場所）と表。置かれた場所は R69 §1-1 の規則（Ω_R に T · P をかけた点の重心の xy、R68 §2-1 の範囲）"""
+    from collections import Counter
+    from regbim import metrics
+    from r60_rescore import stages_row, ev
+    G = X.GC(); r3 = json.load(open(OUT + "/r3q.json")); rows = []
+
+    def okv(e):
+        return bool(e["v"] and e["eR"] < 45 and e["EO"] < 1.0)
+
+    def room_of(xy):
+        for n, (x0, x1, y0, y1) in X.ROOMS.items():
+            if x0 <= xy[0] <= x1 and y0 <= xy[1] <= y1:
+                return n
+        return "other"
+    runs = {}
+    for pr, (S, N) in PAIRS4.items():
+        q = r3["q"] if S == "R3" else QS4[S]
+        if q is None:
+            continue
+        for inp in ("Sonly", "B0", "B0A", "B0B", "dif"):
+            runs.setdefault(run_name(pr, inp, q), []).append((pr, inp))
+    for q in R3Q:
+        runs.setdefault(("R3", "q%s_Sonly" % q), []).append((0, "r3q"))
+    cache = {}
+    for (S, n), uses in runs.items():
+        p = "%s/results/%s_%s.json" % (OUT, S, n)
+        if not os.path.exists(p):
+            continue
+        rec = json.load(open(p))["rows"]; om = np.load("%s/refs/omega_%s.npy" % (OUT, S))
+        for k in sorted(rec, key=int):
+            r = rec[k]; d = r["diag"]; P = np.asarray(r["P"])
+            row = {"ref": S, "input": n, "k": int(k), "time_s": r["time_s"]}
+            row.update(stages_row({"gen": d["gen"], "short": d["short"], "pre": d["selected_pre_icp"], "after": d["after_icp"]}, r["T_est"], P, G, om, None))
+            okc = [okv(ev(np.asarray(T), P, G, om, None)) for T in d["after_icp"]]
+            fl = [any(okv(ev(np.asarray(T), P, G, om, None)) for T in d[s]) for s in ("gen", "short")] + [any(okc), okv(row["final"])]
+            row["gsaf"] = fl; row["after_has_ok"] = fl[2]; row["chk"] = abs(row["final"]["EO"] - r["run_eO"]) if row["final"]["v"] else None
+            row["class"] = "success" if fl[3] else (["make", "short", "narrow"][fl.index(False)] if False in fl[:3] else "select")
+            sc = np.asarray(d["scores"]); o = list(np.argsort(-sc)); row["drho"] = float(sc[o[0]] - sc[o[1]])
+            okm = [sc[i] for i in range(4) if okc[i]]; ngm = [sc[i] for i in range(4) if not okc[i]]
+            row["ok_minus_notok"] = float(max(okm) - max(ngm)) if okm and ngm else None; row["ok_ranks"] = [o.index(i) + 1 for i in range(4) if okc[i]]
+            place = lambda T: room_of(metrics.apply_sim3(np.asarray(T) @ P, om).mean(0)[:2])
+            row["placed_final"] = place(r["T_est"]); row["placed_after"] = [place(T) for T in d["after_icp"]]
+            row["uses"] = [{"pair": a, "input": b} for a, b in uses]
+            rows.append(row)
+    json.dump({"rows": rows, "r3q": r3}, open(OUT + "/trials.json", "w"), indent=1, default=float)
+    print("trials", len(rows), "chk max", max(r["chk"] or 0 for r in rows))
+
+    def q3(v, f="%.2f"):
+        v = [x for x in v if x is not None and np.isfinite(x)]
+        return "—" if not v else (f + "〔" + f + ", " + f + "〕") % (np.median(v), np.percentile(v, 25), np.percentile(v, 75))
+    byuse = {}
+    for r in rows:
+        for u in r["uses"]:
+            byuse.setdefault((u["pair"], u["input"]), []).append(r)
+    md = ["#### R3 の q（S のみ、150,000 点）", "", "| q | 成功 |", "|---|---|"] + ["| %s | %d / 10 |" % (q.replace("p", "."), r3["success"][q]) for q in R3Q] + ["", "選んだ q：%s" % r3["q"], ""]
+    IJ = {"Sonly": "S のみ", "B0": "S＋B0", "B0A": "S＋B0＋A", "B0B": "S＋B0＋B", "dif": "S＋異"}
+    md += ["#### 組 × 入力", "", "| 組 | S | N | 入力 | 入力の名前 | 成功 | 分類（成功/作成/短い ICP/絞り込み/選択） | 最後の 4 候補に基準内 | 作成直後の 16 候補に基準内 | b gen | b after | l | Δρ | 最終の置かれた部屋 | 最後の 4 候補の置かれた部屋 |",
+           "|---" * 15 + "|"]
+    for pr, (S, N) in PAIRS4.items():
+        for inp in ("Sonly", "B0", "B0A", "B0B", "dif"):
+            x = sorted(byuse.get((pr, inp), []), key=lambda r: r["k"])
+            if not x:
+                continue
+            c = Counter(r["class"] for r in x); pf = Counter(r["placed_final"] for r in x); pa = Counter(p for r in x for p in r["placed_after"])
+            md.append("| %d | %s | %s | %s | %s | %d / %d | %s | %d | %d | %s | %s | %s | %s | %s | %s |" % (
+                pr, S, N, IJ[inp], x[0]["input"], c.get("success", 0), len(x), " / ".join(str(c.get(k, 0)) for k in ("success", "make", "short", "narrow", "select")),
+                sum(r["after_has_ok"] for r in x), sum(r["gsaf"][0] for r in x), q3([r["b_gen"]["EO"] for r in x]), q3([r["b_after"]["EO"] for r in x]),
+                q3([r["l"]["O"] for r in x]), q3([r["drho"] for r in x], "%.4f"), "・".join("%s %d" % kv for kv in sorted(pf.items())), "・".join("%s %d" % kv for kv in sorted(pa.items()))))
+    md += ["", "#### n_A・n_B（同じ k の S＋B0＋A と S＋B0＋B を対にし、最後の 4 候補に基準内があるかで数える）", "",
+           "| 行 | 組 | S | N | n_A（A で失い B で残った k） | n_B（B で失い A で残った k） | 両方あり | 両方なし | 表の言葉（§5） |", "|---|---|---|---|---|---|---|---|---|"]
+    res = {}
+    for grp, prs in (("確認", (1, 2)), ("仕組みの確認", (3, 4))):
+        for pr in prs:
+            S, N = PAIRS4[pr]; A = {r["k"]: r["after_has_ok"] for r in byuse.get((pr, "B0A"), [])}; B = {r["k"]: r["after_has_ok"] for r in byuse.get((pr, "B0B"), [])}
+            if len(A) < 10 or len(B) < 10:
+                md.append("| %s | %d | %s | %s | — | — | — | — | 回していない |" % (grp, pr, S, N)); continue
+            nA = sum((not A[k]) and B[k] for k in range(10)); nB = sum((not B[k]) and A[k] for k in range(10))
+            word = "予測の向き" if nA > nB else ("向きなし" if nA == nB else "逆の向き"); res[pr] = {"n_A": nA, "n_B": nB, "word": word}
+            md.append("| %s | %d | %s | %s | %d | %d | %d | %d | %s |" % (grp, pr, S, N, nA, nB, sum(A[k] and B[k] for k in range(10)), sum((not A[k]) and (not B[k]) for k in range(10)), word))
+    md += ["", "#### 試行ごと（最後の 4 候補に基準内があるか：A / B、最終の成功：A / B）", "", "| 組 | k | 4 候補 A | 4 候補 B | 最終 A | 最終 B | 置かれた部屋 A | 置かれた部屋 B |", "|---|---|---|---|---|---|---|---|"]
+    for pr in PAIRS4:
+        A = {r["k"]: r for r in byuse.get((pr, "B0A"), [])}; B = {r["k"]: r for r in byuse.get((pr, "B0B"), [])}
+        for k in range(10):
+            if k in A and k in B:
+                md.append("| %d | %d | %s | %s | %s | %s | %s | %s |" % (pr, k, "T" if A[k]["after_has_ok"] else "F", "T" if B[k]["after_has_ok"] else "F", "T" if A[k]["gsaf"][3] else "F",
+                                                                     "T" if B[k]["gsaf"][3] else "F", A[k]["placed_final"], B[k]["placed_final"]))
+    json.dump(res, open(OUT + "/nAnB.json", "w"), indent=1)
+    os.makedirs(DIAG, exist_ok=True); open(DIAG + "/tables4.md", "w").write("\n".join(md) + "\n"); print("\n".join(md))
+
+
+def tables3():
+    """§3 の表：線の長さ、一致度（距離 0.30 m が本文、0.10・0.20 m が付録）"""
+    li = json.load(open(OUT + "/lines.json")); mt = json.load(open(OUT + "/match.json"))
+    md = ["#### 部屋ごとの内側の壁の線", "", "| 部屋 | 中心 (x, y) | 床の z | 壁の面の点 | 面の数 | 壁の線 [m] | 法線 +x | +y | −x | −y | 開口の線 [m] |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for r in ROOMS_C + ROOMS_M:
+        v = li[r]; d = v["wall_len_by_dir_m"]
+        md.append("| %s | (%.2f, %.2f) | %.3f | %d | %d | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f |" % (r, *v["center"], v["floor_z"], v["n_wall_surface_points"], v["n_faces"], v["wall_len_m"],
+                                                                                         d["+x"], d["+y"], d["-x"], d["-y"], v["opening_len_m"]))
+    for dist in ("0.30", "0.20", "0.10"):
+        md += ["", "#### 一致度（距離 %s m%s）" % (dist, "、本文" if dist == "0.30" else "、付録"), "",
+               "| X → Y | 窓 | 一致度 | θ [°] | t_x [m] | t_y [m] | a | b | X の開口のうち Y の開口から 0.30 m 以内 [m] | Y の開口のうち X の開口から 0.30 m 以内 [m] |", "|---|---|---|---|---|---|---|---|---|---|"]
+        for m in mt:
+            for w, e in m["by_dist"][dist].items():
+                md.append("| %s → %s | %s | %.3f | %d | %.2f | %.2f | %.3f | %.3f | %.2f | %.2f |" % (m["X"], m["Y"], "最大" if w == "max" else w + "° ±15°", e["F"], e["theta"], e["tx"], e["ty"],
+                                                                                      e["a"], e["b"], e["opening_X_near_Y_m"], e["opening_Y_near_X_m"]))
+    os.makedirs(DIAG, exist_ok=True); open(DIAG + "/tables3.md", "w").write("\n".join(md) + "\n"); print("\n".join(md[:40]))
+
+
+def diag4():
+    """§4-5 が外れたときの内訳（位置合わせは回さない）：A・B が新しく覆った N の壁の区画を 4 つの壁ごとに、A・B の点の壁ごとの数、A・B の元の点（間引く前）の数"""
+    P, L, Y, lab = cloud2cm(); sets = dict(np.load(OUT + "/sets.npz")); out = {}
+    for pr, (S, N) in PAIRS4.items():
+        wl = n_walls(S, N); cN = [c for c in json.load(open("%s/cells_%s.json" % (OUT, N)))["cells"] if c["cls"] == "wall"]; rN = np.array([c["rep"] for c in cN])
+        pos = {k: wl[k]["pos"] for k in ("shared", "far", "west", "east")}; asg = []
+        for c in cN:
+            cand = [(abs(c["rep"][1] - pos[k]), k) for k in ("shared", "far")] if c["ori"] in ("+y", "-y") else [(abs(c["rep"][0] - pos[k]), k) for k in ("west", "east")]
+            d, k = min(cand); asg.append(k if d <= 0.5 else "other")
+        asg = np.array(asg); q = QS4.get(S, R3Q[0]); base = np.concatenate([sets["%s_q%s_Sonly" % (S, q)], sets["p%d_B0" % pr]])
+        o0 = cKDTree(Y[base]).query(rN, k=1)[0] <= 0.30; e = {"q_used": q}
+        for ad in ("A", "B"):
+            idx = np.concatenate([base, sets["p%d_%s" % (pr, ad)]]); o = cKDTree(Y[idx]).query(rN, k=1)[0] <= 0.30; new = o & ~o0
+            pts = Y[sets["p%d_%s" % (pr, ad)]]
+            e[ad] = {"new_cells_by_wall": {k: int((new & (asg == k)).sum()) for k in ("shared", "far", "west", "east", "other")},
+                     "points_near_west_0.30": int((np.abs(pts[:, 0] - pos["west"]) <= 0.30).sum()), "points_near_east_0.30": int((np.abs(pts[:, 0] - pos["east"]) <= 0.30).sum()),
+                     "y_range": [float(pts[:, 1].min()), float(pts[:, 1].max())] if len(pts) else None}
+        e["N_wall_cells_by_wall"] = {k: int((asg == k).sum()) for k in ("shared", "far", "west", "east", "other")}
+        e["walls"] = {k: {kk: vv for kk, vv in wl[k].items() if kk != "line"} for k in wl}
+        out[pr] = e; print(pr, json.dumps(e), flush=True)
+    json.dump(out, open(OUT + "/diag4.json", "w"), indent=1)
+
+
 if __name__ == "__main__":
     a = sys.argv
     {"lines": lines, "match": match, "prep4": prep4, "checks4": lambda: checks4(a[2] if len(a) > 2 else None), "inputs4": lambda: write_inputs(a[2] if len(a) > 2 else None),
-     "run4": lambda: run4(a[2], int(a[3]) if len(a) > 3 else 10)}[a[1]]()
+     "run4": lambda: run4(a[2], int(a[3]) if len(a) > 3 else 10),
+     "score4": score4, "tables3": tables3, "diag4": diag4}[a[1]]()
 
