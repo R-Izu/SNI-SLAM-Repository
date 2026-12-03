@@ -13,7 +13,7 @@
 §3-2 一致度：X の線の点を、X の重心のまわりに θ 回し、重心を Y の重心に合わせ、さらに (t_x, t_y) 動かす。θ 0〜359°（1°）、t ±1.0 m（0.05 m）。
   距離は 0.01 m の格子の距離変換で引く（格子に丸める誤差は 0.01 m の格子の半対角まで）。a・b・一致度 2ab/(a+b)。同点は θ・t_x・t_y の小さい方。
   記録：最大と、0°・90°・180°・270° の ±15° の窓ごとの最大（自己一致は 90°・180°・270° だけ）。各姿勢で、X の開口の線のうち Y の開口の線から 0.30 m 以内の長さと、その逆
-使い方：python r72.py lines ／ match
+使い方：python r72.py lines ／ match ／ prep4 ／ checks4 ／ inputs4 ／ run4（§4 の docstring）
 出力：`~/rizu/r72_data/lines/<部屋>.npz`・`lines.json`・`match.json`、図 `Registration/output/diag/r72/`
 """
 import json, os, sys, time
@@ -151,5 +151,220 @@ def match():
     json.dump(res, open(OUT + "/match.json", "w"), indent=1)
 
 
+# ---------------- §4 遠い壁の対照実験 ----------------
+"""§4（回す前に固定した実装）
+- 参照・Ω_R・摂動・方式・記録は R68 と同じ（`r68.job` をそのまま、置き場所だけ `~/rizu/r72_data/`）。R1・R2 の参照・Ω_R・P・区画は R68 のものを写す。
+  R3 の参照・Ω_R は R68 と同じ規則（R67b の参照を R3 の箱で切る、Ω_R は R3 の箱の点群の壁・床・天井から 20,000 点）、区画は `r68_score.cells` と同じ規則
+- 点群：R67 の 2 cm の点群、G_C で置いた座標で切り、入力には元の座標の点。クラスは `r67_trial.MAP`
+- N の 4 つの壁（§3-1 の N の線から）：S が N の y の大きい側にあれば共有の壁は法線 −y、遠い壁は +y。逆なら逆。横の壁は法線 +x（西）と −x（東）。
+  それぞれ、その向きの面（角 a・位置 u）のうち線の点が最も多い面。面の位置（y または x）をその壁の位置とする
+- N の点：N の箱（0.35 m 広げた）の点で、S の箱（0.35 m 広げた）に入らないもの。奥行き：共有の壁の位置 y_s から遠い壁の位置 y_f まで。前半 ＝ y_s からの距離が |y_f − y_s| / 2 未満
+- B0：N の点のうち［壁のラベルで |y − y_s| ≤ 0.30］∪［壁のラベルで前半かつ横の壁の位置から 0.30 m 以内］∪［床・天井のラベルで前半］から 30,000 点
+- A：N の点のうち壁のラベルで |y − y_f| ≤ 0.30、かつ横の壁の位置から 0.30 m より離れたもの
+- B：N の点のうち壁のラベルで横の壁の位置から 0.30 m 以内、後半、かつ |y − y_f| > 1.0
+- 異：C ∪ L の箱の点で壁のラベル、S の箱に入らないものから 50,000 点。乱数はどれも `default_rng(0)`（選んだ点の番号を並べてから）
+- S のみと S＋異 は S と q だけで決まるので、組 2・3（S = R2）は同じ入力を 1 回だけ回して両方に使う
+- 確かめ（§4-5）：A の点の遠い壁の線（N の §3-1 の線のうち遠い壁の面の線の点）からの水平の距離、B の点の同じ距離、
+  N の壁の区画（R66 の規則、δ 0.3 m）のうち S＋B0＋A・S＋B0＋B で覆われ S＋B0 で覆われないものの数（差 ＝ |n_A − n_B| / max(n_A, n_B)）、C_wall(S)
+- N の壁の区画の 4 つの壁への割り当て：区画の向き（±x は x の壁、±y は y の壁）が合い、壁の位置から 0.5 m 以内で最も近い壁。どれにも入らなければ「その他」
+使い方：python r72.py prep4 ／ checks4 [R3 の q] ／ inputs4 [R3 の q] ／ run4 <r3q|pairs> ／ score4
+"""
+PAIRS4 = {1: ("R3", "R2"), 2: ("R2", "R3"), 3: ("R2", "R1"), 4: ("R1", "R2")}; QS4 = {"R2": "0p75", "R1": "0p9"}; R3Q = ["0p75", "0p9", "1p0"]
+
+
+def cloud2cm():
+    from r67_align import read_ply
+    import r67_trial as TR
+    from regbim.labels import NAME_TO_ID
+    P, L = read_ply(); G = X.GC(); Y = P @ G[:3, :3].T + G[:3, 3]
+    lab = np.array([NAME_TO_ID[TR.MAP[x]] if x in TR.MAP else NAME_TO_ID["background"] for x in range(64)])[L]
+    return P, L, Y, lab
+
+
+def n_walls(S, N):
+    z = np.load("%s/lines/%s.npz" % (OUT, N)); w, ang, face = z["wall"], z["wall_ang"], z["wall_face"]
+    up = X.ROOMS[S][2] > X.ROOMS[N][2]
+
+    def pk(a):
+        m = ang == a
+        if not m.any():
+            return None
+        f, n = np.unique(face[m], return_counts=True); fb = f[np.argmax(n)]; sel = m & (face == fb)
+        return {"angle": int(a), "pos": float(np.median(w[sel, 1] if a in (90, 270) else w[sel, 0])), "n_line": int(sel.sum()), "len_m": float(sel.sum() * STEP), "line": w[sel]}
+    return {"shared": pk(270 if up else 90), "far": pk(90 if up else 270), "west": pk(0), "east": pk(180)}
+
+
+def save_input(name, P, lab, idx):
+    import open3d as o3d
+    from regbim.labels import LABEL_COLORS
+    pc = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(P[idx])); pc.colors = o3d.utility.Vector3dVector(LABEL_COLORS[lab[idx]] / 255.0)
+    o3d.io.write_point_cloud("%s/inputs/%s.ply" % (OUT, name), pc)
+
+
+def pick(idx, n):
+    idx = np.sort(np.asarray(idx)); return idx if len(idx) <= n else np.sort(np.random.default_rng(0).choice(idx, n, replace=False))
+
+
+def prep4():
+    import shutil
+    from regbim import io_utils
+    from regbim.labels import NAME_TO_ID, CLASS_NAMES
+    import r67_trial as TR
+    for d in ("inputs", "refs", "results"):
+        os.makedirs("%s/%s" % (OUT, d), exist_ok=True)
+    R68D = X.OUT
+    for S in ("R1", "R2"):
+        for f in ("refs/%s.npz" % S, "refs/omega_%s.npy" % S, "cells_%s.json" % S):
+            shutil.copy("%s/%s" % (R68D, f), "%s/%s" % (OUT, f))
+    shutil.copy(R68D + "/P.npy", OUT + "/P.npy")
+    P, L, Y, lab = cloud2cm(); W = NAME_TO_ID["wall"]; info = {"refs": {}, "walls": {}}
+    c = TR.cfg(); c["reference"] = dict(c["reference"], inner_only=False); dst = io_utils.load_reference_cloud(c)
+    idx = np.where(X.inbox(dst.points, X.box("R3")))[0]
+    if len(idx) > 200000:
+        idx = np.sort(np.random.default_rng(0).choice(idx, 200000, replace=False))
+    np.savez_compressed(OUT + "/refs/R3.npz", points=dst.points[idx], labels=dst.labels[idx], normals=dst.normals[idx])
+    om_i = np.where(X.inbox(Y, X.box("R3")) & np.isin(L, [1, 2, 3]))[0]; om_i = np.sort(np.random.default_rng(0).choice(om_i, 20000, replace=False)); np.save(OUT + "/refs/omega_R3.npy", P[om_i])
+    info["refs"]["R3"] = {"n_ref": int(len(idx)), "ref_by_class": {n: int((dst.labels[idx] == i).sum()) for i, n in enumerate(CLASS_NAMES)},
+                          "omega_by_class": {n: int((lab[om_i] == i).sum()) for i, n in enumerate(CLASS_NAMES)}}
+    import r68_score as S68
+    S68.OUT = OUT; S68.DIAG = DIAG; X.OUT = OUT; refs0 = X.REFS; X.REFS = ["R3"]; S68.cells(); X.REFS = refs0
+    sets = {}
+    for S, q in list(QS4.items()) + [("R3", q) for q in R3Q]:
+        sets["%s_q%s_Sonly" % (S, q)] = pick(np.where(X.inbox(Y, X.box(S, float(q.replace("p", ".")))))[0], 150000)
+    for S in ("R1", "R2", "R3"):
+        sbox = X.inbox(Y, X.box(S)); sets["%s_dif" % S] = pick(np.where((X.inbox(Y, X.box("C")) | X.inbox(Y, X.box("L"))) & ~sbox & (lab == W))[0], 50000)
+    for pr, (S, N) in PAIRS4.items():
+        wl = n_walls(S, N); info["walls"][pr] = {k: {kk: vv for kk, vv in v.items() if kk != "line"} for k, v in wl.items()}
+        ys, yf, xw, xe = wl["shared"]["pos"], wl["far"]["pos"], wl["west"]["pos"], wl["east"]["pos"]
+        npt = X.inbox(Y, X.box(N)) & ~X.inbox(Y, X.box(S)); dep = abs(yf - ys); front = np.abs(Y[:, 1] - ys) < dep / 2
+        side = (np.abs(Y[:, 0] - xw) <= 0.30) | (np.abs(Y[:, 0] - xe) <= 0.30); wall = lab == W; fc = np.isin(lab, [NAME_TO_ID["floor"], NAME_TO_ID["ceiling"]])
+        b0 = npt & ((wall & (np.abs(Y[:, 1] - ys) <= 0.30)) | (wall & front & side) | (fc & front))
+        A = npt & wall & (np.abs(Y[:, 1] - yf) <= 0.30) & ~side
+        B = npt & wall & side & ~front & (np.abs(Y[:, 1] - yf) > 1.0)
+        nab = min(20000, int(A.sum()), int(B.sum()))
+        sets["p%d_B0" % pr] = pick(np.where(b0)[0], 30000); sets["p%d_A" % pr] = pick(np.where(A)[0], nab); sets["p%d_B" % pr] = pick(np.where(B)[0], nab)
+        info["walls"][pr].update({"depth_m": dep, "n_B0_pool": int(b0.sum()), "n_A_pool": int(A.sum()), "n_B_pool": int(B.sum()), "n_AB": nab,
+                                  "B0_pool_parts": {"shared_wall": int((npt & wall & (np.abs(Y[:, 1] - ys) <= 0.30)).sum()), "side_front_wall": int((npt & wall & front & side).sum()),
+                                                    "floor_ceiling_front": int((npt & fc & front).sum())}})
+    np.savez_compressed(OUT + "/sets.npz", **sets)
+    json.dump(info, open(OUT + "/prep4.json", "w"), indent=1, default=float)
+    print(json.dumps(info, indent=1, default=float)); print({k: len(v) for k, v in sets.items()})
+
+
+def inputs_of(pr, q=None):
+    S, N = PAIRS4[pr]; q = q or QS4[S]; s = "%s_q%s_Sonly" % (S, q)
+    return {"Sonly": [s], "B0": [s, "p%d_B0" % pr], "B0A": [s, "p%d_B0" % pr, "p%d_A" % pr], "B0B": [s, "p%d_B0" % pr, "p%d_B" % pr], "dif": [s, "%s_dif" % S]}
+
+
+def run_name(pr, inp, q=None):
+    """結果の名前（参照 S、入力の名前）。S のみ・異は組によらず S と q で決まる"""
+    S, N = PAIRS4[pr]; q = q or QS4[S]
+    return S, ("q%s_Sonly" % q if inp == "Sonly" else ("q%s_dif" % q if inp == "dif" else "q%s_p%d_%s" % (q, pr, inp)))
+
+
+def checks4(r3q=None):
+    """§4-5 の確かめと、入力ごとの被覆・クラス・距離・図。r3q を与えれば組 1 はその q だけ、与えなければ組 1 は R3 の q の候補すべて"""
+    from regbim.labels import CLASS_NAMES
+    P, L, Y, lab = cloud2cm(); sets = dict(np.load(OUT + "/sets.npz")); res = {}
+
+    def cells_of(R):
+        return [c for c in json.load(open("%s/cells_%s.json" % (OUT, R)))["cells"] if c["cls"] == "wall"]
+    for pr, (S, N) in PAIRS4.items():
+        wl = n_walls(S, N); cS = cells_of(S); cN = cells_of(N); rS = np.array([c["rep"] for c in cS]); rN = np.array([c["rep"] for c in cN])
+        pos = {k: wl[k]["pos"] for k in ("shared", "far", "west", "east")}; asg = []
+        for c in cN:
+            cand = [(abs(c["rep"][1] - pos[k]), k) for k in ("shared", "far")] if c["ori"] in ("+y", "-y") else [(abs(c["rep"][0] - pos[k]), k) for k in ("west", "east")]
+            d, k = min(cand); asg.append(k if d <= 0.5 else "other")
+        asg = np.array(asg); tf = cKDTree(wl["far"]["line"])
+        dA = tf.query(Y[sets["p%d_A" % pr], :2], k=1)[0]; dB = tf.query(Y[sets["p%d_B" % pr], :2], k=1)[0]
+        for q in ([r3q] if (S == "R3" and r3q) else (R3Q if S == "R3" else [QS4[S]])):
+            cov = {}
+            for nm, parts in inputs_of(pr, q).items():
+                idx = np.concatenate([sets[p] for p in parts]); t = cKDTree(Y[idx]); oS = t.query(rS, k=1)[0] <= 0.30; oN = t.query(rN, k=1)[0] <= 0.30
+                cov[nm] = {"n_points": int(len(idx)), "C_wall_S": float(oS.mean()), "C_wall_N": float(oN.mean()),
+                           "C_wall_N_by_wall": {k: (float(oN[asg == k].mean()) if (asg == k).any() else None) for k in ("shared", "far", "west", "east", "other")}, "_oN": oN}
+            newA = int((cov["B0A"]["_oN"] & ~cov["B0"]["_oN"]).sum()); newB = int((cov["B0B"]["_oN"] & ~cov["B0"]["_oN"]).sum())
+            chk = {"A_far": bool((dA <= 0.30).mean() >= 0.90), "B_not_far": int((dB <= 1.0).sum()) == 0, "area": bool(abs(newA - newB) <= 0.20 * max(newA, newB, 1)),
+                   "S_same": cov["B0A"]["C_wall_S"] == cov["B0B"]["C_wall_S"]}
+            cS0 = np.array([(X.ROOMS[S][0] + X.ROOMS[S][1]) / 2, (X.ROOMS[S][2] + X.ROOMS[S][3]) / 2])
+            qd = lambda d: {"median": float(np.median(d)), "q25": float(np.percentile(d, 25)), "q75": float(np.percentile(d, 75))}
+            parts = ("p%d_B0" % pr, "p%d_A" % pr, "p%d_B" % pr, "%s_dif" % S)
+            res["%d|%s" % (pr, q)] = {"pair": pr, "S": S, "N": N, "q": q, "A_within_0.30_of_far_line": float((dA <= 0.30).mean()), "B_within_1.0_of_far_line": int((dB <= 1.0).sum()),
+                                      "B_min_dist_far_line": float(dB.min()) if len(dB) else None, "new_cells_A": newA, "new_cells_B": newB,
+                                      "new_cells_diff_frac": float(abs(newA - newB) / max(newA, newB, 1)), "C_wall_S_B0A": cov["B0A"]["C_wall_S"], "C_wall_S_B0B": cov["B0B"]["C_wall_S"],
+                                      "check": chk, "n_N_wall_cells_by_wall": {k: int((asg == k).sum()) for k in ("shared", "far", "west", "east", "other")},
+                                      "coverage": {k: {kk: vv for kk, vv in v.items() if kk != "_oN"} for k, v in cov.items()},
+                                      "added_dist_from_S_center": {p: qd(np.linalg.norm(Y[sets[p], :2] - cS0, axis=1)) for p in parts},
+                                      "added_by_class": {p: {n: int((lab[sets[p]] == i).sum()) for i, n in enumerate(CLASS_NAMES)} for p in parts}}
+            r = res["%d|%s" % (pr, q)]
+            print(pr, q, chk, {k: r[k] for k in ("A_within_0.30_of_far_line", "B_within_1.0_of_far_line", "new_cells_A", "new_cells_B", "new_cells_diff_frac", "C_wall_S_B0A", "C_wall_S_B0B")}, flush=True)
+    json.dump(res, open(OUT + "/checks4%s.json" % ("" if r3q is None else "_" + r3q), "w"), indent=1)
+    import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
+    fig, axs = plt.subplots(2, 4, figsize=(20, 13)); rg = np.random.default_rng(0)
+    for col_, (pr, (S, N)) in enumerate(PAIRS4.items()):
+        q = r3q if (S == "R3" and r3q) else (R3Q[0] if S == "R3" else QS4[S]); wl = n_walls(S, N)
+        for row_, ad in enumerate(("A", "B")):
+            ax = axs[row_, col_]
+            for p, cc_, lb in (("%s_q%s_Sonly" % (S, q), "#999999", "S_q"), ("p%d_B0" % pr, "#0072B2", "B0"), ("p%d_%s" % (pr, ad), "#D55E00", ad)):
+                i = sets[p]; i = rg.choice(i, min(len(i), 20000), replace=False); ax.scatter(Y[i, 0], Y[i, 1], s=0.3, c=cc_, label="%s (%d)" % (lb, len(sets[p])))
+            for k, cc_ in (("shared", "k"), ("far", "m"), ("west", "g"), ("east", "g")):
+                ln = wl[k]["line"]; ax.scatter(ln[:, 0], ln[:, 1], s=2, c=cc_, zorder=3)
+            for n in X.ROOMS:
+                x0, x1, y0, y1 = X.ROOMS[n]; ax.plot([x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0], "-", c="0.6", lw=0.6)
+            ax.set_xlim(-1, 9.5); ax.set_ylim(-5, 21); ax.set_aspect("equal"); ax.legend(markerscale=15, fontsize=7, loc="upper left")
+            ax.set_title("pair %d: S=%s (q %s), N=%s, S+B0+%s\nlines: shared (black), far (magenta), side (green)" % (pr, S, q.replace("p", "."), N, ad), fontsize=9)
+    fig.tight_layout(); fig.savefig("%s/inputs4%s.png" % (DIAG, "" if r3q is None else "_" + r3q), dpi=100); plt.close(fig)
+    return res
+
+
+def write_inputs(r3q=None):
+    P, L, Y, lab = cloud2cm(); sets = dict(np.load(OUT + "/sets.npz")); done = set()
+    for pr, (S, N) in PAIRS4.items():
+        qs = ([r3q] if r3q else []) if S == "R3" else [QS4[S]]
+        for q in qs:
+            for inp, parts in inputs_of(pr, q).items():
+                S_, nm = run_name(pr, inp, q)
+                if (S_, nm) in done:
+                    continue
+                save_input("%s_%s" % (S_, nm), P, lab, np.concatenate([sets[p] for p in parts])); done.add((S_, nm))
+    if r3q is None:
+        for q in R3Q:
+            save_input("R3_q%s_Sonly" % q, P, lab, sets["R3_q%s_Sonly" % q]); done.add(("R3", "q%s_Sonly" % q))
+    print("written", sorted(done))
+
+
+def run4(which, npar=10):
+    from failure_decomposition import provenance
+    X.OUT = OUT
+    if which == "r3q":
+        sets = [("R3", "q%s_Sonly" % q) for q in R3Q]
+    else:
+        r3q = json.load(open(OUT + "/r3q.json"))["q"]; sets = []
+        for pr in PAIRS4:
+            if PAIRS4[pr][0] == "R3" and r3q is None:
+                continue
+            for inp in ("Sonly", "B0", "B0A", "B0B", "dif"):
+                sn = run_name(pr, inp, r3q if PAIRS4[pr][0] == "R3" else None)
+                if sn not in sets:
+                    sets.append(sn)
+    have, todo = {}, []
+    for S, n in sets:
+        p = "%s/results/%s_%s.json" % (OUT, S, n); have[(S, n)] = json.load(open(p)) if os.path.exists(p) else {"provenance": provenance(), "rows": {}}
+        todo += [(S, n, k) for k in range(10) if str(k) not in have[(S, n)]["rows"]]
+    print("todo", len(todo), flush=True); t0 = time.time()
+    with Pool(npar) as pool:
+        for i, (a, r) in enumerate(pool.imap_unordered(X.job, todo, chunksize=1)):
+            S, n, k = a; have[(S, n)]["rows"][str(k)] = r; json.dump(have[(S, n)], open("%s/results/%s_%s.json" % (OUT, S, n), "w"))
+            print("done", i + 1, len(todo), a, "%.0fs" % r["time_s"], "eO %.3f eR %.1f" % (r["run_eO"], r["run_eR"]), "elapsed %.0fs" % (time.time() - t0), flush=True)
+    if which == "r3q":
+        res = {}
+        for q in R3Q:
+            rows = json.load(open("%s/results/R3_q%s_Sonly.json" % (OUT, q)))["rows"].values(); res[q] = sum(bool(r["run_v"] and r["run_eR"] < 45 and r["run_eO"] < 1.0) for r in rows)
+        qq = next((q for q in R3Q if res[q] >= 9), None); json.dump({"success": res, "q": qq}, open(OUT + "/r3q.json", "w"), indent=1); print("R3 q", res, "->", qq, "S3" if qq is None else "")
+
+
 if __name__ == "__main__":
-    {"lines": lines, "match": match}[sys.argv[1]]()
+    a = sys.argv
+    {"lines": lines, "match": match, "prep4": prep4, "checks4": lambda: checks4(a[2] if len(a) > 2 else None), "inputs4": lambda: write_inputs(a[2] if len(a) > 2 else None),
+     "run4": lambda: run4(a[2], int(a[3]) if len(a) > 3 else 10)}[a[1]]()
+
