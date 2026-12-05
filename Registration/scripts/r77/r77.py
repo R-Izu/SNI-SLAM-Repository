@@ -117,7 +117,7 @@ def fig1():
     for (lab, Y), cc in zip(obs.items(), (OI["orange"], OI["verm"])):
         ax.scatter(Y[:, 0], Y[:, 1], s=0.1, c=cc, alpha=0.5, label="m3_cor_c, " + lab, rasterized=True)
     ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_ylabel("y [m]"); ax.set_title("(a) M3: reference walls and observations (ground-truth pose)")
-    ax.legend(markerscale=20, loc="upper center", bbox_to_anchor=(0.5, -0.18), frameon=False, ncol=1)
+    ax.legend(markerscale=20, loc="upper center", bbox_to_anchor=(0.5, -0.32), frameon=False, ncol=1)
     ax = axs[1]; z = np.load(H + "/craslab/craslab_ifc_dense5m_n.npz"); W = z["points"][z["labels"] == NAME_TO_ID["wall"]]; i = rg.choice(len(W), 200000, replace=False)
     ax.scatter(W[i, 0], W[i, 1], s=0.05, c=OI["blue"], rasterized=True, label="IFC walls")
     for n, (x0, x1, y0, y1) in X.ROOMS.items():
@@ -172,7 +172,7 @@ def fig2():
     ax = axs[0]; st = ["generation_16", "after_short_ICP_16", "final_four_candidates", "final"]
     for j, (r, cc, m) in enumerate(zip(rowsA, cols, mks)):   # 同じ値の線が重なって見えなくならないよう、横に少しずらす（値は変えない）
         ax.plot(np.arange(4) + (j - 2.5) * 0.04, [r[s] for s in st], "-", marker=m, c=cc, ms=4, lw=1.0, label=r["input"])
-    ax.set_xticks(range(4)); ax.set_xticklabels(["generation\n(16)", "short ICP\n(16)", "final four\ncandidates", "final"]); ax.set_ylim(-0.5, 10.5)
+    ax.set_xticks(range(4)); ax.set_xticklabels(["gener-\nation\n(16)", "short\nICP\n(16)", "final\nfour", "final"]); ax.set_ylim(-0.5, 10.5)
     ax.set_ylabel("trials with a correct candidate (of 10)"); ax.set_title("(a) where the correct candidate is lost"); ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=2)
     ax = axs[1]; kc = [OI["green"], OI["verm"], OI["purple"], OI["sky"], OI["yellow"], "0.6"]; bottom = np.array([r["success"] for r in rowsB], float)
     ax.bar(range(6), bottom, color=OI["blue"], label="success")
@@ -180,7 +180,7 @@ def fig2():
         v = np.array([r[kn] for r in rowsB], float)
         if v.sum():
             ax.bar(range(6), v, bottom=bottom, color=cc, label=kn); bottom += v
-    ax.set_xticks(range(6)); ax.set_xticklabels([r["input"].replace("CRASLAB ", "").replace("M3 cor_c E2, ", "M3 ") for r in rowsB], rotation=30, ha="right", fontsize=8)
+    ax.set_xticks(range(6)); ax.set_xticklabels(["R2\nq 0.75\nq_N 0", "R2\nq 0.75\nq_N 1", "R1\nq 1.0\nq_N 0", "R1\nS+C", "M3\nlast\n60%", "M3\nlast\n80%"], fontsize=8)
     ax.set_ylabel("trials (of 10)"); ax.set_title("(b) outcome and failure mode"); ax.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(1.0, 1.0))
     fig.tight_layout(); save(fig, "fig2ab_stages_modes"); plt.close(fig)
     # (c)
