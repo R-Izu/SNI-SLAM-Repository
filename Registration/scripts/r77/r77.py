@@ -52,7 +52,7 @@ def plt_setup():
 
 
 def save(fig, name):
-    os.makedirs(OUTD, exist_ok=True); fig.savefig("%s/%s.pdf" % (OUTD, name)); fig.savefig("%s/%s.png" % (OUTD, name), dpi=300)
+    os.makedirs(OUTD, exist_ok=True); fig.savefig("%s/%s.pdf" % (OUTD, name), bbox_inches="tight"); fig.savefig("%s/%s.png" % (OUTD, name), dpi=300, bbox_inches="tight")
 
 
 def wcsv(name, rows):
@@ -180,7 +180,7 @@ def fig2():
         v = np.array([r[kn] for r in rowsB], float)
         if v.sum():
             ax.bar(range(6), v, bottom=bottom, color=cc, label=kn); bottom += v
-    ax.set_xticks(range(6)); ax.set_xticklabels(["R2\nq 0.75\nq_N 0", "R2\nq 0.75\nq_N 1", "R1\nq 1.0\nq_N 0", "R1\nS+C", "M3\nlast\n60%", "M3\nlast\n80%"], fontsize=8)
+    ax.set_xticks(range(6)); ax.set_xticklabels(["R2\nq_N 0", "R2\nq_N 1", "R1\nq_N 0", "R1\nS+C", "M3\nlast\n60%", "M3\nlast\n80%"], fontsize=8)
     ax.set_ylabel("trials (of 10)"); ax.set_title("(b) outcome and failure mode"); ax.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(1.0, 1.0))
     fig.tight_layout(); save(fig, "fig2ab_stages_modes"); plt.close(fig)
     # (c)
