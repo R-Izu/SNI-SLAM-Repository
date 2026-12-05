@@ -130,7 +130,7 @@ def fig1():
         ax.plot([x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0], "-", c="0.3", lw=0.8); ax.text((x0 + x1) / 2, (y0 + y1) / 2, n, ha="center", va="center", fontsize=9)
     for q, ls in ((0.5, "--"), (0.75, ":")):
         b = X.box("R2", q); ax.plot([b[0], b[1]], [b[3], b[3]], ls, c=OI["verm"], lw=1.2, label="R2 cut, q = %.2f" % q)
-    ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_title("(b) CRASLAB rooms and cuts"); ax.legend(markerscale=20, loc="upper center", bbox_to_anchor=(0.5, -0.12), frameon=False, ncol=1)
+    ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_title("(b) CRASLAB rooms and cuts"); ax.legend(markerscale=20, loc="upper center", bbox_to_anchor=(0.5, -0.2), frameon=False, ncol=1)
     fig.tight_layout(); save(fig, "fig1a_plans"); plt.close(fig)
     # (b) scatter
     fig, ax = plt.subplots(figsize=(90 * MM, 75 * MM))
@@ -211,10 +211,13 @@ def fig2():
             ax.plot([], [], "-", c=cc, lw=1.6, label=lb)
         for nn, (x0, x1, y0, y1) in X.ROOMS.items():
             ax.plot([x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0], "-", c="0.4", lw=0.6); ax.text((x0 + x1) / 2, y1 - 0.8, nn, ha="center", fontsize=8)
+        XL, YL = (-11.0, 9.5), (-6.0, 21.0)   # 両方の枚で同じ表示の範囲（建物の範囲）。外に出た扉・窓の点の数は CSV に
+        n_out = int((~((De[:, 0] >= XL[0]) & (De[:, 0] <= XL[1]) & (De[:, 1] >= YL[0]) & (De[:, 1] <= YL[1]))).sum())
+        ax.set_xlim(*XL); ax.set_ylim(*YL)
         ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_title("%s CRASLAB %s, k = %d: e_Ω = %.2f m" % (tag, lab, k, e["final"]["EO"]))
         ax.legend(markerscale=15, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.12), fontsize=8, ncol=1)
         crow.append({"panel": tag, "input": lab, "k": k, "class": e["class"], "final_eO_m": "%.4f" % e["final"]["EO"], "final_eR_deg": "%.3f" % e["final"]["eR"],
-                     "n_door_window_points": int(dw.sum()), "estimated_centroid_x": "%.3f" % Pf[:, 0].mean(), "estimated_centroid_y": "%.3f" % Pf[:, 1].mean(), "true_centroid_x": "%.3f" % Pt[:, 0].mean(), "true_centroid_y": "%.3f" % Pt[:, 1].mean()})
+                     "n_door_window_points": int(dw.sum()), "n_door_window_estimated_outside_view": n_out, "estimated_centroid_x": "%.3f" % Pf[:, 0].mean(), "estimated_centroid_y": "%.3f" % Pf[:, 1].mean(), "true_centroid_x": "%.3f" % Pt[:, 0].mean(), "true_centroid_y": "%.3f" % Pt[:, 1].mean()})
     fig.tight_layout(); save(fig, "fig2c_final_poses"); plt.close(fig); wcsv("fig2c_trials", crow)
     print("fig2", rowsA, rowsB, crow)
 
