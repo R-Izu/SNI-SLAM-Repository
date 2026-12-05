@@ -106,25 +106,31 @@ def fig1():
     plt = plt_setup(); pts = fig1_points()
     wcsv("fig1b_points", [{"data": p["data"], "source": p["source"], "reference": p["reference"], "input": p["input"], "C_wall_delta0.30": "%.4f" % p["C_wall"],
                             "b_gen_median_m": "%.4f" % p["b_gen"][0], "b_gen_q25_m": "%.4f" % p["b_gen"][1], "b_gen_q75_m": "%.4f" % p["b_gen"][2], "n_trials": p["n"], "n_success": p["success"]} for p in pts])
-    # (a) M3
+    # (a) M3（R77 §9-1：先頭と最後を左右 2 枚に分け、壁を観測の点の上に、x −16〜8 m、題に C_wall（E2、δ 0.3 m））
     t = "m3_cor_c__E3"; G = np.asarray(truth("real", t)[0]["1"]); cfgE = RR.config("real", t, "full"); ref = io_utils.load_reference_cloud(cfgE)
     rw = ref.points[ref.labels == NAME_TO_ID["wall"]]; rg = np.random.default_rng(0)
+    cwE2 = {}
+    for win, fn in (("head", "cover.json"), ("tail", "cover_tail.json")):
+        cwE2[win] = next(c["C_wall"] for c in json.load(open(H + "/r66_data/" + fn)) if c["scan"] == "m3_cor_c" and c["f"] == "0p6" and c["ref"] == "E2" and abs(c["delta"] - 0.3) < 1e-9)
     obs = {}
-    for lab, cfg in (("first 60% (head)", R52.config(t, "0p6")), ("last 60% (tail)", R66.config(t, "0p6"))):
-        s = io_utils.load_source_cloud(cfg); Y = metrics.apply_sim3(G, s.points); obs[lab] = Y[rg.choice(len(Y), 30000, replace=False)]
-    fig, axs = plt.subplots(1, 2, figsize=(190 * MM, 95 * MM))
-    ax = axs[0]; i = rg.choice(len(rw), min(len(rw), 40000), replace=False); ax.scatter(rw[i, 0], rw[i, 1], s=0.15, c=OI["blue"], label="BIM walls (410+411)", rasterized=True)
-    for (lab, Y), cc in zip(obs.items(), (OI["orange"], OI["verm"])):
-        ax.scatter(Y[:, 0], Y[:, 1], s=0.1, c=cc, alpha=0.5, label="m3_cor_c, " + lab, rasterized=True)
-    ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_ylabel("y [m]"); ax.set_title("(a) M3: reference walls and observations (ground-truth pose)")
-    ax.legend(markerscale=20, loc="upper center", bbox_to_anchor=(0.5, -0.32), frameon=False, ncol=1)
-    ax = axs[1]; z = np.load(H + "/craslab/craslab_ifc_dense5m_n.npz"); W = z["points"][z["labels"] == NAME_TO_ID["wall"]]; i = rg.choice(len(W), 200000, replace=False)
+    for win, cfg in (("head", R52.config(t, "0p6")), ("tail", R66.config(t, "0p6"))):
+        sc = io_utils.load_source_cloud(cfg); Y = metrics.apply_sim3(G, sc.points); obs[win] = Y[rg.choice(len(Y), 30000, replace=False)]
+    fig, axs = plt.subplots(1, 3, figsize=(190 * MM, 80 * MM), gridspec_kw={"width_ratios": [1, 1, 0.75]})
+    iw = rg.choice(len(rw), min(len(rw), 40000), replace=False)
+    for ax, (win, lab, tag) in zip(axs[:2], (("head", "first 60%", "(a1)"), ("tail", "last 60%", "(a2)"))):
+        Y = obs[win]; ax.scatter(Y[:, 0], Y[:, 1], s=0.1, c=OI["orange"], alpha=0.5, rasterized=True, label="observation (m3_cor_c, %s)" % lab, zorder=1)
+        ax.scatter(rw[iw, 0], rw[iw, 1], s=0.15, c=OI["blue"], rasterized=True, label="BIM walls (410+411)", zorder=3)
+        ax.set_xlim(-16, 8); ax.set_ylim(-6, 10); ax.set_aspect("equal"); ax.set_xlabel("x [m]")
+        ax.set_title("%s M3, %s: C_wall (E2) = %.3f" % (tag, lab, cwE2[win]))
+        ax.legend(markerscale=20, loc="upper center", bbox_to_anchor=(0.5, -0.2), frameon=False, ncol=1)
+    axs[0].set_ylabel("y [m]")
+    ax = axs[2]; z = np.load(H + "/craslab/craslab_ifc_dense5m_n.npz"); W = z["points"][z["labels"] == NAME_TO_ID["wall"]]; i = rg.choice(len(W), 200000, replace=False)
     ax.scatter(W[i, 0], W[i, 1], s=0.05, c=OI["blue"], rasterized=True, label="IFC walls")
     for n, (x0, x1, y0, y1) in X.ROOMS.items():
         ax.plot([x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0], "-", c="0.3", lw=0.8); ax.text((x0 + x1) / 2, (y0 + y1) / 2, n, ha="center", va="center", fontsize=9)
     for q, ls in ((0.5, "--"), (0.75, ":")):
         b = X.box("R2", q); ax.plot([b[0], b[1]], [b[3], b[3]], ls, c=OI["verm"], lw=1.2, label="R2 cut, q = %.2f" % q)
-    ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_title("(b) CRASLAB: room ranges and partial-observation cuts"); ax.legend(markerscale=20, loc="upper center", bbox_to_anchor=(0.5, -0.12), frameon=False, ncol=3)
+    ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_title("(b) CRASLAB rooms and cuts"); ax.legend(markerscale=20, loc="upper center", bbox_to_anchor=(0.5, -0.12), frameon=False, ncol=1)
     fig.tight_layout(); save(fig, "fig1a_plans"); plt.close(fig)
     # (b) scatter
     fig, ax = plt.subplots(figsize=(90 * MM, 75 * MM))
@@ -137,7 +143,7 @@ def fig1():
     from matplotlib.lines import Line2D
     h = [Line2D([], [], marker=mk[r], ls="", mfc=OI["orange"], mec=OI["orange"], label="M3, %s" % r) for r in ("E2", "E3")]
     h += [Line2D([], [], marker=mk[r], ls="", mfc="none", mec=OI["blue"], label="CRASLAB, %s" % r) for r in ("R1", "R2", "R3", "R2d")]
-    ax.legend(handles=h, loc="upper right", frameon=False, ncol=1); ax.set_xlim(0, 1)
+    ax.legend(handles=h, loc="upper right", frameon=False, ncol=1); ax.set_xlim(-0.02, 1)   # §9-2
     fig.tight_layout(); save(fig, "fig1b_coverage_bgen"); plt.close(fig)
     print("fig1", len(pts), "points", Counter(p["data"] for p in pts))
 
@@ -168,37 +174,47 @@ def fig2():
             e = [r for r in err if r["data"] == "M3" and r.get("window") == "tail" and r["f"] == a and r["target"] == b]
         c = Counter(r["kind"] for r in e); rowsB.append(dict({"input": lab, "n": len(x), "success": g[3], "n_fail_in_R71": len(e)}, **{KN[KM[k]]: c.get(k, 0) for k in KM}))
     wcsv("fig2a_stages", rowsA); wcsv("fig2b_failure_modes", rowsB)
-    fig, axs = plt.subplots(1, 2, figsize=(190 * MM, 100 * MM)); cols = [OI["blue"], OI["sky"], OI["verm"], OI["orange"], OI["green"], OI["purple"]]; mks = ["o", "s", "^", "D", "v", "P"]
+    fig, axs = plt.subplots(1, 2, figsize=(190 * MM, 105 * MM)); cols = ["0.0", "0.0", "0.35", "0.35", "0.6", "0.6"]; mks = ["o", "s", "^", "D", "v", "P"]; lss = ["-", "--", "-", "--", "-", "--"]   # §9-3：(a) は灰色の濃淡・線の種類・印
     ax = axs[0]; st = ["generation_16", "after_short_ICP_16", "final_four_candidates", "final"]
     for j, (r, cc, m) in enumerate(zip(rowsA, cols, mks)):   # 同じ値の線が重なって見えなくならないよう、横に少しずらす（値は変えない）
-        ax.plot(np.arange(4) + (j - 2.5) * 0.04, [r[s] for s in st], "-", marker=m, c=cc, ms=4, lw=1.0, label=r["input"])
+        ax.plot(np.arange(4) + (j - 2.5) * 0.04, [r[s] for s in st], lss[j], marker=m, c=cc, mfc="white" if j % 2 else cc, ms=4, lw=1.0, label=r["input"])
     ax.set_xticks(range(4)); ax.set_xticklabels(["gener-\nation\n(16)", "short\nICP\n(16)", "final\nfour", "final"]); ax.set_ylim(-0.5, 10.5)
     ax.set_ylabel("trials with a correct candidate (of 10)"); ax.set_title("(a) where the correct candidate is lost"); ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=2)
     ax = axs[1]; kc = [OI["green"], OI["verm"], OI["purple"], OI["sky"], OI["yellow"], "0.6"]; bottom = np.array([r["success"] for r in rowsB], float)
-    ax.bar(range(6), bottom, color=OI["blue"], label="success")
+    ax.bar(range(6), bottom, width=0.7, color="0.85", edgecolor="0.5", lw=0.5, label="success")
     for kn, cc in zip(KN, kc):
         v = np.array([r[kn] for r in rowsB], float)
         if v.sum():
-            ax.bar(range(6), v, bottom=bottom, color=cc, label=kn); bottom += v
-    ax.set_xticks(range(6)); ax.set_xticklabels(["R2\nq_N 0", "R2\nq_N 1", "R1\nq_N 0", "R1\nS+C", "M3\nlast\n60%", "M3\nlast\n80%"], fontsize=8)
-    ax.set_ylabel("trials (of 10)"); ax.set_title("(b) outcome and failure mode"); ax.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(1.0, 1.0))
+            ax.bar(range(6), v, width=0.7, bottom=bottom, color=cc, label=kn); bottom += v
+    ax.set_xticks(range(6)); ax.set_xticklabels(["R2\nq_N 0", "R2\nq_N 1", "R1\nq_N 0", "R1\nS+C", "M3\n60%", "M3\n80%"], fontsize=8)
+    ax.set_ylabel("trials (of 10)"); ax.set_title("(b) outcome and failure mode"); ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=2)
     fig.tight_layout(); save(fig, "fig2ab_stages_modes"); plt.close(fig)
     # (c)
     z = np.load(H + "/craslab/craslab_ifc_dense5m_n.npz"); W = z["points"][z["labels"] == NAME_TO_ID["wall"]]; rg = np.random.default_rng(0); W = W[rg.choice(len(W), 200000, replace=False)]
-    G = X.GC(); fig, axs = plt.subplots(1, 2, figsize=(190 * MM, 95 * MM)); crow = []
+    G = X.GC(); fig, axs = plt.subplots(1, 2, figsize=(190 * MM, 110 * MM)); crow = []
     for ax, (lab, S, n, tag) in zip(axs, (("R2, q 0.75, q_N 1.0", "R2", "q0p75_n1p0", "(c1)"), ("R1, S+C", "R1", "SC", "(c2)"))):
         rec = json.load(open("%s/r69_data/results/%s_%s.json" % (H, S, n)))["rows"]; T = [r for r in json.load(open(H + "/r69_data/trials.json"))["rows"] if r["ref"] == S and r["input"] == n]
         k = min(r["k"] for r in T if r["class"] != "success"); r = rec[str(k)]; om = np.load("%s/r69_data/refs/omega_%s.npy" % (H, S))
         Pf = metrics.apply_sim3(np.asarray(r["T_est"]) @ np.asarray(r["P"]), om); Pt = metrics.apply_sim3(G, om); e = next(x for x in T if x["k"] == k)
         ax.scatter(W[:, 0], W[:, 1], s=0.05, c=OI["blue"], rasterized=True, label="IFC walls")
-        ax.scatter(Pf[:, 0], Pf[:, 1], s=0.3, c=OI["orange"], alpha=0.6, rasterized=True, label="observation, estimated pose")
-        ax.scatter(Pt[:, 0], Pt[:, 1], s=0.3, c=OI["green"], alpha=0.35, rasterized=True, label="observation, ground-truth pose")
+        ax.scatter(Pt[:, 0], Pt[:, 1], s=0.3, c="0.75", alpha=0.6, rasterized=True, label="observation, ground-truth pose")
+        ax.scatter(Pf[:, 0], Pf[:, 1], s=0.3, c=OI["orange"], alpha=0.35, rasterized=True, label="observation, estimated pose")
+        from regbim import io_utils as IO   # §9-4：観測の扉・窓のラベルの点と、観測の座標の +x の向き
+        src = IO.load_source_cloud({"source": {"type": "points_ply", "mesh_path": "%s/r69_data/inputs/%s_%s.ply" % (H, S, n)}})
+        dw = np.isin(src.labels, [NAME_TO_ID["door"], NAME_TO_ID["window"]]); Te = np.asarray(r["T_est"]) @ np.asarray(r["P"])
+        De = metrics.apply_sim3(Te, src.points[dw]); Dt = metrics.apply_sim3(G, src.points[dw])
+        ax.scatter(Dt[:, 0], Dt[:, 1], s=0.6, c=OI["green"], rasterized=True, label="doors/windows, ground-truth pose")
+        ax.scatter(De[:, 0], De[:, 1], s=0.6, c="#C00000", rasterized=True, label="doors/windows, estimated pose")
+        for M_, cc, lb in ((Te, "#C00000", "+x of observation, estimated"), (G, OI["green"], "+x of observation, ground truth")):
+            c0 = metrics.apply_sim3(M_, om).mean(0); dx = (M_[:3, :3] @ np.array([1.0, 0, 0]))[:2]; dx = dx / np.linalg.norm(dx) * 3.0
+            ax.annotate("", xy=(c0[0] + dx[0], c0[1] + dx[1]), xytext=(c0[0], c0[1]), arrowprops=dict(arrowstyle="-|>", color=cc, lw=1.6))
+            ax.plot([], [], "-", c=cc, lw=1.6, label=lb)
         for nn, (x0, x1, y0, y1) in X.ROOMS.items():
             ax.plot([x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0], "-", c="0.4", lw=0.6); ax.text((x0 + x1) / 2, y1 - 0.8, nn, ha="center", fontsize=8)
         ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_title("%s CRASLAB %s, k = %d: e_Ω = %.2f m" % (tag, lab, k, e["final"]["EO"]))
         ax.legend(markerscale=15, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.12), fontsize=8, ncol=1)
         crow.append({"panel": tag, "input": lab, "k": k, "class": e["class"], "final_eO_m": "%.4f" % e["final"]["EO"], "final_eR_deg": "%.3f" % e["final"]["eR"],
-                     "estimated_centroid_x": "%.3f" % Pf[:, 0].mean(), "estimated_centroid_y": "%.3f" % Pf[:, 1].mean(), "true_centroid_x": "%.3f" % Pt[:, 0].mean(), "true_centroid_y": "%.3f" % Pt[:, 1].mean()})
+                     "n_door_window_points": int(dw.sum()), "estimated_centroid_x": "%.3f" % Pf[:, 0].mean(), "estimated_centroid_y": "%.3f" % Pf[:, 1].mean(), "true_centroid_x": "%.3f" % Pt[:, 0].mean(), "true_centroid_y": "%.3f" % Pt[:, 1].mean()})
     fig.tight_layout(); save(fig, "fig2c_final_poses"); plt.close(fig); wcsv("fig2c_trials", crow)
     print("fig2", rowsA, rowsB, crow)
 
