@@ -117,14 +117,14 @@ def fig1():
     for (lab, Y), cc in zip(obs.items(), (OI["orange"], OI["verm"])):
         ax.scatter(Y[:, 0], Y[:, 1], s=0.1, c=cc, alpha=0.5, label="m3_cor_c, " + lab, rasterized=True)
     ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_ylabel("y [m]"); ax.set_title("(a) M3: reference walls and observations (ground-truth pose)")
-    ax.legend(markerscale=20, loc="upper left", frameon=False)
+    ax.legend(markerscale=20, loc="upper center", bbox_to_anchor=(0.5, -0.18), frameon=False, ncol=1)
     ax = axs[1]; z = np.load(H + "/craslab/craslab_ifc_dense5m_n.npz"); W = z["points"][z["labels"] == NAME_TO_ID["wall"]]; i = rg.choice(len(W), 200000, replace=False)
     ax.scatter(W[i, 0], W[i, 1], s=0.05, c=OI["blue"], rasterized=True, label="IFC walls")
     for n, (x0, x1, y0, y1) in X.ROOMS.items():
         ax.plot([x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0], "-", c="0.3", lw=0.8); ax.text((x0 + x1) / 2, (y0 + y1) / 2, n, ha="center", va="center", fontsize=9)
     for q, ls in ((0.5, "--"), (0.75, ":")):
         b = X.box("R2", q); ax.plot([b[0], b[1]], [b[3], b[3]], ls, c=OI["verm"], lw=1.2, label="R2 cut, q = %.2f" % q)
-    ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_title("(b) CRASLAB: room ranges and partial-observation cuts"); ax.legend(markerscale=20, loc="lower left", frameon=False)
+    ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_title("(b) CRASLAB: room ranges and partial-observation cuts"); ax.legend(markerscale=20, loc="upper center", bbox_to_anchor=(0.5, -0.12), frameon=False, ncol=3)
     fig.tight_layout(); save(fig, "fig1a_plans"); plt.close(fig)
     # (b) scatter
     fig, ax = plt.subplots(figsize=(90 * MM, 75 * MM))
@@ -168,12 +168,12 @@ def fig2():
             e = [r for r in err if r["data"] == "M3" and r.get("window") == "tail" and r["f"] == a and r["target"] == b]
         c = Counter(r["kind"] for r in e); rowsB.append(dict({"input": lab, "n": len(x), "success": g[3], "n_fail_in_R71": len(e)}, **{KN[KM[k]]: c.get(k, 0) for k in KM}))
     wcsv("fig2a_stages", rowsA); wcsv("fig2b_failure_modes", rowsB)
-    fig, axs = plt.subplots(1, 2, figsize=(190 * MM, 70 * MM)); cols = [OI["blue"], OI["sky"], OI["verm"], OI["orange"], OI["green"], OI["purple"]]; mks = ["o", "s", "^", "D", "v", "P"]
+    fig, axs = plt.subplots(1, 2, figsize=(190 * MM, 100 * MM)); cols = [OI["blue"], OI["sky"], OI["verm"], OI["orange"], OI["green"], OI["purple"]]; mks = ["o", "s", "^", "D", "v", "P"]
     ax = axs[0]; st = ["generation_16", "after_short_ICP_16", "final_four_candidates", "final"]
-    for r, cc, m in zip(rowsA, cols, mks):
-        ax.plot(range(4), [r[s] for s in st], "-", marker=m, c=cc, ms=4, lw=1.0, label=r["input"])
+    for j, (r, cc, m) in enumerate(zip(rowsA, cols, mks)):   # 同じ値の線が重なって見えなくならないよう、横に少しずらす（値は変えない）
+        ax.plot(np.arange(4) + (j - 2.5) * 0.04, [r[s] for s in st], "-", marker=m, c=cc, ms=4, lw=1.0, label=r["input"])
     ax.set_xticks(range(4)); ax.set_xticklabels(["generation\n(16)", "short ICP\n(16)", "final four\ncandidates", "final"]); ax.set_ylim(-0.5, 10.5)
-    ax.set_ylabel("trials with a correct candidate (of 10)"); ax.set_title("(a) where the correct candidate is lost"); ax.legend(frameon=False, fontsize=8, loc="lower left")
+    ax.set_ylabel("trials with a correct candidate (of 10)"); ax.set_title("(a) where the correct candidate is lost"); ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=2)
     ax = axs[1]; kc = [OI["green"], OI["verm"], OI["purple"], OI["sky"], OI["yellow"], "0.6"]; bottom = np.array([r["success"] for r in rowsB], float)
     ax.bar(range(6), bottom, color=OI["blue"], label="success")
     for kn, cc in zip(KN, kc):
@@ -191,12 +191,12 @@ def fig2():
         k = min(r["k"] for r in T if r["class"] != "success"); r = rec[str(k)]; om = np.load("%s/r69_data/refs/omega_%s.npy" % (H, S))
         Pf = metrics.apply_sim3(np.asarray(r["T_est"]) @ np.asarray(r["P"]), om); Pt = metrics.apply_sim3(G, om); e = next(x for x in T if x["k"] == k)
         ax.scatter(W[:, 0], W[:, 1], s=0.05, c=OI["blue"], rasterized=True, label="IFC walls")
-        ax.scatter(Pt[:, 0], Pt[:, 1], s=0.3, c=OI["green"], rasterized=True, label="observation, ground-truth pose")
-        ax.scatter(Pf[:, 0], Pf[:, 1], s=0.3, c=OI["orange"], rasterized=True, label="observation, estimated pose")
+        ax.scatter(Pf[:, 0], Pf[:, 1], s=0.3, c=OI["orange"], alpha=0.6, rasterized=True, label="observation, estimated pose")
+        ax.scatter(Pt[:, 0], Pt[:, 1], s=0.3, c=OI["green"], alpha=0.35, rasterized=True, label="observation, ground-truth pose")
         for nn, (x0, x1, y0, y1) in X.ROOMS.items():
             ax.plot([x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0], "-", c="0.4", lw=0.6); ax.text((x0 + x1) / 2, y1 - 0.8, nn, ha="center", fontsize=8)
         ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_title("%s CRASLAB %s, k = %d: e_Ω = %.2f m" % (tag, lab, k, e["final"]["EO"]))
-        ax.legend(markerscale=15, frameon=False, loc="lower left", fontsize=8)
+        ax.legend(markerscale=15, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.12), fontsize=8, ncol=1)
         crow.append({"panel": tag, "input": lab, "k": k, "class": e["class"], "final_eO_m": "%.4f" % e["final"]["EO"], "final_eR_deg": "%.3f" % e["final"]["eR"],
                      "estimated_centroid_x": "%.3f" % Pf[:, 0].mean(), "estimated_centroid_y": "%.3f" % Pf[:, 1].mean(), "true_centroid_x": "%.3f" % Pt[:, 0].mean(), "true_centroid_y": "%.3f" % Pt[:, 1].mean()})
     fig.tight_layout(); save(fig, "fig2c_final_poses"); plt.close(fig); wcsv("fig2c_trials", crow)
@@ -256,7 +256,7 @@ def tab2():
 # ---------------- 表 3 ----------------
 def tab3():
     T = json.load(open(H + "/r76_data/trials.json"))["rows"]
-    names = {1: "R2, q 0.75, target only", 2: "R2, q 0.75, + corridor/other walls", 3: "R3, q 0.75, + B0 + side walls", 4: "R3, q 0.75, + corridor/other walls",
+    names = {1: "R2, q 0.75, target only", 2: "R2, q 0.75, + walls of C and L", 3: "R3, q 0.75, + B0 + side walls (B)", 4: "R3, q 0.75, + walls of C and L",
              5: "R1, q 0.9, + B0", 6: "R1, target room + corridor", 7: "R2, q 0.75, + whole adjacent room", 8: "R1, q 0.75, + whole adjacent room",
              9: "R2, q 0.75, target only (200k)", 10: "R3, q 0.75, target only", 11: "M3 cor_c E2, last 80%", 12: "M3 cor_c E3, last 80%"}
     KN = {"trans": "translation", "90": "90° rotation", "180_here": "180° (in place)", "180_shift": "180° (shifted)", "tilt": "tilt", "other": "other"}
