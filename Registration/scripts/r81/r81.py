@@ -65,18 +65,18 @@ def figS5(plt):
     t = "m3_cor_c__E2"; cfg = RR.config("real", t, "full"); s = io_utils.load_source_cloud(cfg); d = io_utils.load_reference_cloud(cfg)
     P = np.asarray(RR.perturbations("real", t)[0]); G = np.asarray(truth("real", t)[0]["1"]); rg = np.random.default_rng(0)
     W = d.points[d.labels == NAME_TO_ID["wall"]]; W = W[rg.choice(len(W), min(len(W), 30000), replace=False)]
-    i = rg.choice(len(s.points), 40000, replace=False); YA, YB = metrics.apply_sim3(P, s.points[i]), metrics.apply_sim3(G, s.points[i])
+    i = rg.choice(len(s.points), 25000, replace=False); YA, YB = metrics.apply_sim3(P, s.points[i]), metrics.apply_sim3(G, s.points[i])
     allp = np.vstack([np.percentile(YA, [1, 99], axis=0), np.percentile(YB, [1, 99], axis=0), W.min(0, keepdims=True), W.max(0, keepdims=True)])
     lo, hi = allp.min(0), allp.max(0); ctr = (lo + hi) / 2; half = (hi - lo).max() / 2   # 表示の範囲：(a)(b) の点群の 1〜99% と壁の外接箱（縦横の比は実寸）
     fig = plt.figure(figsize=(13.33, 6.0))
     for j, Y in enumerate((YA, YB)):
         ax = fig.add_subplot(1, 2, j + 1, projection="3d")
-        ax.scatter(Y[:, 0], Y[:, 1], Y[:, 2], s=0.6, c=ORANGE, alpha=0.45, depthshade=False, rasterized=True)
-        ax.scatter(W[:, 0], W[:, 1], W[:, 2], s=1.2, c=BLUE, alpha=0.35, depthshade=False, rasterized=True)   # 壁は点群の後に描く
+        ax.scatter(Y[:, 0], Y[:, 1], Y[:, 2], s=0.5, c=ORANGE, alpha=0.25, depthshade=False, rasterized=True)
+        ax.scatter(W[:, 0], W[:, 1], W[:, 2], s=1.5, c=BLUE, alpha=0.55, depthshade=False, rasterized=True)   # 壁は点群の後に描く
         ax.set_xlim(lo[0], hi[0]); ax.set_ylim(lo[1], hi[1]); ax.set_zlim(lo[2], hi[2]); ax.set_box_aspect(tuple(hi - lo))
-        ax.view_init(elev=28, azim=-58); ax.set_axis_off(); ax.dist = 6.5
+        ax.view_init(elev=28, azim=-58); ax.set_axis_off(); ax.dist = 7.5
     fig.tight_layout(); save(fig, "figS5_overlay"); plt.close(fig)
-    return {"target": t, "k": 0, "n_points_drawn": 40000, "n_wall_points_drawn": int(len(W)), "elev": 28, "azim": -58, "limits_lo": lo.tolist(), "limits_hi": hi.tolist()}
+    return {"target": t, "k": 0, "n_points_drawn": 25000, "n_wall_points_drawn": int(len(W)), "elev": 28, "azim": -58, "limits_lo": lo.tolist(), "limits_hi": hi.tolist()}
 
 
 def figS6(plt, W):
