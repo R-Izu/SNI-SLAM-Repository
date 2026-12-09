@@ -67,16 +67,16 @@ def figS5(plt):
     W = d.points[d.labels == NAME_TO_ID["wall"]]; W = W[rg.choice(len(W), min(len(W), 30000), replace=False)]
     i = rg.choice(len(s.points), 40000, replace=False); YA, YB = metrics.apply_sim3(P, s.points[i]), metrics.apply_sim3(G, s.points[i])
     allp = np.vstack([np.percentile(YA, [1, 99], axis=0), np.percentile(YB, [1, 99], axis=0), W.min(0, keepdims=True), W.max(0, keepdims=True)])
-    lo, hi = allp.min(0), allp.max(0); ctr = (lo + hi) / 2; half = (hi - lo).max() / 2
-    fig = plt.figure(figsize=(13.33, 6.5))
+    lo, hi = allp.min(0), allp.max(0); ctr = (lo + hi) / 2; half = (hi - lo).max() / 2   # 表示の範囲：(a)(b) の点群の 1〜99% と壁の外接箱（縦横の比は実寸）
+    fig = plt.figure(figsize=(13.33, 6.0))
     for j, Y in enumerate((YA, YB)):
         ax = fig.add_subplot(1, 2, j + 1, projection="3d")
-        ax.scatter(W[:, 0], W[:, 1], W[:, 2], s=0.4, c=BLUE, alpha=0.18, depthshade=False, rasterized=True)
-        ax.scatter(Y[:, 0], Y[:, 1], Y[:, 2], s=0.3, c=ORANGE, alpha=0.6, depthshade=False, rasterized=True)
-        ax.set_xlim(ctr[0] - half, ctr[0] + half); ax.set_ylim(ctr[1] - half, ctr[1] + half); ax.set_zlim(ctr[2] - half, ctr[2] + half)
-        ax.view_init(elev=28, azim=-58); ax.set_axis_off()
+        ax.scatter(Y[:, 0], Y[:, 1], Y[:, 2], s=0.6, c=ORANGE, alpha=0.45, depthshade=False, rasterized=True)
+        ax.scatter(W[:, 0], W[:, 1], W[:, 2], s=1.2, c=BLUE, alpha=0.35, depthshade=False, rasterized=True)   # 壁は点群の後に描く
+        ax.set_xlim(lo[0], hi[0]); ax.set_ylim(lo[1], hi[1]); ax.set_zlim(lo[2], hi[2]); ax.set_box_aspect(tuple(hi - lo))
+        ax.view_init(elev=28, azim=-58); ax.set_axis_off(); ax.dist = 6.5
     fig.tight_layout(); save(fig, "figS5_overlay"); plt.close(fig)
-    return {"target": t, "k": 0, "n_points_drawn": 40000, "n_wall_points_drawn": int(len(W)), "elev": 28, "azim": -58, "limits_center": ctr.tolist(), "limits_half": float(half)}
+    return {"target": t, "k": 0, "n_points_drawn": 40000, "n_wall_points_drawn": int(len(W)), "elev": 28, "azim": -58, "limits_lo": lo.tolist(), "limits_hi": hi.tolist()}
 
 
 def figS6(plt, W):
@@ -88,12 +88,12 @@ def figS6(plt, W):
         Y = metrics.apply_sim3(G, src.points); ins = X.inbox(Y, X.box(S)); plan(ax, W, S)
         ax.scatter(Y[ins, 0], Y[ins, 1], s=0.15, c=ORANGE, alpha=0.6, rasterized=True); ax.scatter(Y[~ins, 0], Y[~ins, 1], s=0.15, c=PURPLE, alpha=0.6, rasterized=True)
         frac = float((~ins).mean()); ax.set_title(title)
-        ax.text(0.5, -0.04, "入力の点 %s 点、BIM の範囲の外 %.1f%%" % (f"{len(Y):,}", 100 * frac), transform=ax.transAxes, ha="center", va="top", fontsize=14)
+        ax.text(0.5, -0.02, "入力の点 %s 点、BIM の範囲の外 %.1f%%" % (f"{len(Y):,}", 100 * frac), transform=ax.transAxes, ha="center", va="top", fontsize=14)
         rows.append({"入力": "%s・%s" % (S, n), "点の数": len(Y), "外の点の数": int((~ins).sum()), "割合": "%.6f" % frac, "R76_r_out": "%.6f" % rout[(S, n)], "差": "%.2e" % abs(frac - rout[(S, n)])})
     from matplotlib.lines import Line2D
     h = [Line2D([], [], c="0.82", lw=3, label="建物の壁"), Line2D([], [], c=BLUE, lw=3, label="参照に使った部屋の壁"),
          Line2D([], [], marker="o", ls="", mfc=ORANGE, mec=ORANGE, ms=9, label="観測（BIM の範囲の内側）"), Line2D([], [], marker="o", ls="", mfc=PURPLE, mec=PURPLE, ms=9, label="観測（BIM の範囲の外）")]
-    fig.legend(handles=h, loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 0.02)); fig.tight_layout(); save(fig, "figS6_inputs"); plt.close(fig)
+    fig.tight_layout(); fig.legend(handles=h, loc="upper center", ncol=2, frameon=False, bbox_to_anchor=(0.5, -0.03)); save(fig, "figS6_inputs"); plt.close(fig)
     wcsv("figS6_counts", rows); return rows
 
 
