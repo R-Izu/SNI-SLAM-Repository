@@ -105,7 +105,7 @@ def draw_traj(ax, d, W, lab, show_legend=False):
     ax.plot(*xy[-1], "s", c="k", ms=8, zorder=5); ax.annotate("終", xy[-1], xytext=(6, 4), textcoords="offset points", fontsize=14)
     ih, it = math.ceil(0.6 * n) - 1, math.floor(0.4 * n)
     ax.plot(*xy[ih], "v", c=SKY, mec="k", ms=10, zorder=6); ax.plot(*xy[it], "^", c=PUR, mec="k", ms=10, zorder=6)
-    ax.set_aspect("equal"); ax.set_xlim(-16, 8); ax.set_ylim(-6, 10); ax.set_xticks([]); ax.set_yticks([])
+    ax.set_aspect("equal"); ax.set_xlim(-14.5, 35); ax.set_ylim(-5.5, 13); ax.set_xticks([]); ax.set_yticks([])   # 4 つの撮影の軌跡が全部入る範囲
     ax.set_title("撮影 %s" % lab)
     return ih, it
 
@@ -140,7 +140,7 @@ def main():
             trows.append({"撮影": lab, "フレーム番号": i, "割合_pct": "%.2f" % (100.0 * (i + 1) / n), "x": "%.3f" % D[lab]["xy"][i, 0], "y": "%.3f" % D[lab]["xy"][i, 1]})
     wcsv("trajectory", trows)
     # 図 S1
-    fig, axs = plt.subplots(2, 2, figsize=(13.33, 9.0), gridspec_kw={"height_ratios": [0.75, 1]})
+    fig, axs = plt.subplots(2, 2, figsize=(13.33, 8.6), gridspec_kw={"height_ratios": [0.45, 1]})
     for j, lab in enumerate(("C", "D")):
         draw_traj(axs[0, j], D[lab], W, lab); draw_curve(axs[1, j], D[lab], lab)
     from matplotlib.lines import Line2D
@@ -148,17 +148,17 @@ def main():
          Line2D([], [], marker="o", ls="", mfc="white", mec="0.3", mew=2, ms=8, label="位置合わせを回した点（成功の数/試行）"),
          Line2D([], [], marker="v", ls="", mfc=SKY, mec="k", ms=10, label="先頭から 60% の終わり"), Line2D([], [], marker="^", ls="", mfc=PUR, mec="k", ms=10, label="最後から 60% の始まり"),
          Line2D([], [], c=BLUE, lw=3, label="参照の部屋の壁"), Line2D([], [], c="0.7", lw=3, label="隣の部屋の壁")]
-    fig.legend(handles=h, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.08))
+    fig.legend(handles=h, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 0.0))
     fig.tight_layout(); save(fig, "figS1_C_D"); plt.close(fig)
     # 図 S2（曲線 2 × 2、軌跡 2 × 2）
     fig, axs = plt.subplots(2, 2, figsize=(13.33, 9.0))
     for ax, lab in zip(axs.ravel(), SCANS):
         draw_curve(ax, D[lab], lab)
-    fig.legend(handles=h[:3], loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.05)); fig.tight_layout(); save(fig, "figS2_curves_ABCD"); plt.close(fig)
-    fig, axs = plt.subplots(2, 2, figsize=(13.33, 7.5))
+    fig.legend(handles=h[:3], loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 0.0)); fig.tight_layout(); save(fig, "figS2_curves_ABCD"); plt.close(fig)
+    fig, axs = plt.subplots(2, 2, figsize=(13.33, 5.6))
     for ax, lab in zip(axs.ravel(), SCANS):
         draw_traj(ax, D[lab], W, lab)
-    fig.legend(handles=h[3:], loc="lower center", ncol=4, frameon=False, bbox_to_anchor=(0.5, -0.06)); fig.tight_layout(); save(fig, "figS2_trajectories_ABCD"); plt.close(fig)
+    fig.legend(handles=h[3:], loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 0.0)); fig.tight_layout(); save(fig, "figS2_trajectories_ABCD"); plt.close(fig)
     # 図 S3
     rows = {r["input"]: r for r in csv.DictReader(open(R77 + "/fig2a_stages.csv", encoding="utf-8"))}
     S3 = [("CRASLAB R2, q 0.75, q_N 1.0", "対象の部屋＋よく似た隣の部屋の全体", "k", "-", "o"), ("CRASLAB R1, S+C", "対象の部屋＋廊下", ORANGE, "--", "s")]
@@ -168,7 +168,7 @@ def main():
         v = [int(rows[key][s]) for s in st]; s3vals[lab] = v
         ax.plot(range(4), v, ls, c=cc, marker=mk, ms=9, lw=2.2)
         ax.annotate(lab, (3, v[3]), xytext=(10, 0), textcoords="offset points", va="center", fontsize=14, color=cc)
-    ax.set_xticks(range(4)); ax.set_xticklabels(["作成\n（16）", "短い ICP\n（16）", "最後の\n4 候補", "最終"]); ax.set_ylim(-0.5, 10.5); ax.set_xlim(-0.2, 3.2)
+    ax.set_xticks(range(4)); ax.set_xticklabels(["作成\n（16）", "短い\nICP\n（16）", "最後の\n4 候補", "最終"]); ax.set_ylim(-0.5, 10.5); ax.set_xlim(-0.2, 3.2)
     ax.set_ylabel("正しい候補が残っていた試行\n（10 回中）")
     fig.tight_layout(); save(fig, "figS3_stages"); plt.close(fig)
     chk["S3_values"] = {lab: {"csv": [int(rows[k][s]) for s in st], "plotted": s3vals[lab]} for k, lab, *_ in S3}
@@ -201,7 +201,7 @@ def main():
     h4 = [Line2D([], [], c="0.8", lw=3, label="建物の壁"), Line2D([], [], c=BLUE, lw=3, label="参照に使った部屋の壁"),
           Line2D([], [], marker="o", ls="", mfc="0.55", mec="0.55", ms=9, label="観測（正解の位置）"), Line2D([], [], marker="o", ls="", mfc=ORANGE, mec=ORANGE, ms=9, label="観測（推定の位置）"),
           Line2D([], [], c=GREEN, lw=2.5, label="観測の向き（正解）"), Line2D([], [], c=RED, lw=2.5, label="観測の向き（推定）")]
-    fig.legend(handles=h4, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.07)); fig.tight_layout(); save(fig, "figS4_final_poses"); plt.close(fig)
+    fig.legend(handles=h4, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 0.0)); fig.tight_layout(); save(fig, "figS4_final_poses"); plt.close(fig)
     chk["S4"] = s4
     chk["values_for_report"] = {"C_60_head": D["C"]["curve"]["head"][60], "C_60_tail": D["C"]["curve"]["tail"][60], "D_20_head": D["D"]["curve"]["head"][20], "D_60_tail": D["D"]["curve"]["tail"][60]}
     json.dump(chk, open(OUTD + "/check.json", "w", encoding="utf-8"), indent=1, ensure_ascii=False); print(json.dumps(chk, indent=1, ensure_ascii=False))
