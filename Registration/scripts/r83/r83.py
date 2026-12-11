@@ -61,8 +61,8 @@ def main():
     for i, (lab, (s, k)) in enumerate(rows):
         t = s + "__E2"; src = io_utils.load_source_cloud(C55.cfg_of(t, "0p6")); pts = src.points[np.random.default_rng(0).choice(len(src.points), 30000, replace=False)]
         Gs, om, omb = truth("real", t); G = np.asarray(Gs["1"])
-        cols = [("正解の位置", None)] + METH
-        for j, (title, m) in enumerate(cols):
+        cols = [(None, "正解の位置")] + METH
+        for j, (m, title) in enumerate(cols):
             ax = axs[i, j]; ax.scatter(Wb[:, 0], Wb[:, 1], s=0.05, c="0.82", rasterized=True); ax.scatter(Wr[:, 0], Wr[:, 1], s=0.08, c=BLUE, rasterized=True)
             ax.set_xlim(*XL); ax.set_ylim(*YL); ax.set_aspect("equal"); ax.set_xticks([]); ax.set_yticks([])
             if i == 0:
