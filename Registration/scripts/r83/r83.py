@@ -57,7 +57,7 @@ def main():
     Wb = np.vstack(Wb); Wb = Wb[np.random.default_rng(0).choice(len(Wb), min(len(Wb), 120000), replace=False)]
     cfgE = RR.config("real", "m3_cor_a__E2", "full"); ref = io_utils.load_reference_cloud(cfgE); Wr = ref.points[ref.labels == NAME_TO_ID["wall"]]
     rows = [c for c in chosen if c[1]]
-    fig, axs = plt.subplots(len(rows), 5, figsize=(17.5, 3.9 * len(rows) + 0.6), squeeze=False); out, chk = [], []
+    fig, axs = plt.subplots(len(rows), 5, figsize=(17.5, 2.9 * len(rows) + 0.4), squeeze=False); out, chk = [], []
     for i, (lab, (s, k)) in enumerate(rows):
         t = s + "__E2"; src = io_utils.load_source_cloud(C55.cfg_of(t, "0p6")); pts = src.points[np.random.default_rng(0).choice(len(src.points), 30000, replace=False)]
         Gs, om, omb = truth("real", t); G = np.asarray(Gs["1"])
