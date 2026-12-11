@@ -7,7 +7,7 @@
   「正解の位置」は G1 で置く
 - 確かめ：T_refined・P_eff を `r41_rescore.per_trial`（G1・Ω・Ω_BIM は `r49_score.truth`）にかけた e_R・e_Ω と trials.json の refined の値の差（1e-6 を超えたら止める）
 - 描き方（R81 の図 S7 と同じ）：建物の BIM（`m3_ifc_411.npz`・`m3_ifc_410.npz` の壁・扉・窓、天井は描かない）を灰、参照の部屋（E2 の参照の壁）を青。表示の範囲は x −16〜8 m・y −6〜10 m。
-  置いた点の半分より多くが範囲の外なら「範囲の外（位置の誤差 x m）」と書く
+  置いた点の半分より多くが範囲の外なら、白地の箱（不透明度 0.85）に「範囲の外」と書く（2026-12-11 §追記）。回転の誤差は小数 1 桁
 出力：Vault `Reports/assets/r83/figS8_comparison.png`・`.pdf`、`figS8_trials.csv`、`check.json`
 使い方：python r83.py
 """
@@ -81,8 +81,9 @@ def main():
             Y = metrics.apply_sim3(T @ P, pts); good = okv(x); inview = ((Y[:, 0] >= XL[0]) & (Y[:, 0] <= XL[1]) & (Y[:, 1] >= YL[0]) & (Y[:, 1] <= YL[1])).mean()
             ax.scatter(Y[:, 0], Y[:, 1], s=0.15, c=GREEN if good else VERM, alpha=0.6, rasterized=True)
             if inview < 0.5:
-                ax.text(0.5, 0.5, "範囲の外（位置の誤差 %.2f m）" % x["refined"]["eO"], transform=ax.transAxes, ha="center", va="center", fontsize=14)
-            ax.set_xlabel("%s：回転 %d°、位置 %.2f m" % ("成功" if good else "失敗", int(round(x["refined"]["eR"])), x["refined"]["eO"]))
+                ax.text(0.5, 0.5, "範囲の外", transform=ax.transAxes, ha="center", va="center", fontsize=14, zorder=10,
+                        bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="none", alpha=0.85))
+            ax.set_xlabel("%s：回転 %.1f°、位置 %.2f m" % ("成功" if good else "失敗", x["refined"]["eR"], x["refined"]["eO"]))
             out.append({"例": lab, "scan": s, "k": k, "手法": title, "e_R_deg": "%.4f" % x["refined"]["eR"], "e_O_m": "%.4f" % x["refined"]["eO"], "成否": "成功" if good else "失敗",
                         "推定なし": 0, "範囲内の点の割合": "%.3f" % inview})
     fig.tight_layout(); fig.savefig(OUTD + "/figS8_comparison.pdf", bbox_inches="tight"); fig.savefig(OUTD + "/figS8_comparison.png", dpi=300, bbox_inches="tight"); plt.close(fig)
