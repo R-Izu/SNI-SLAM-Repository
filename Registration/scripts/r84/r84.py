@@ -6,7 +6,7 @@
 - (b)：作成の 16 候補（diag.gen）のうち e_Ω が最小の候補（無効な候補は除く）
 - 点：入力 `inputs_sni/apartment_2_n1__<cut>.npz` から `default_rng(0)` で 30,000 点。(a) は G、(b)(c) は T · P で置く
 - 描き方：建物（`ref/apartment_2.npz` の壁・扉・窓。床・天井は描かない）を灰、部分的な BIM（`refs/apartment_2_n1.npz` の壁）を青で太く。表示の範囲は建物の点の xy の外接箱 ± 0.5 m。
-  置いた点の半分より多くが範囲の外なら、白地の箱（不透明度 0.85）に「範囲の外」
+  置いた点の半分より多くが範囲の外なら、白地の箱（不透明度 0.85）に「点の一部は範囲の外」（2026-12-11 追記で文字を変えた）
 出力：Vault `Reports/assets/r84/figS9_synth_failure.png`・`.pdf`、`figS9_trials.csv`、`check.json`
 使い方：python r84.py
 """
@@ -58,7 +58,7 @@ def main():
             ax.scatter(Y[:, 0], Y[:, 1], s=0.15, c=col, alpha=0.6, rasterized=True, zorder=2)
             inview = ((Y[:, 0] >= XL[0]) & (Y[:, 0] <= XL[1]) & (Y[:, 1] >= YL[0]) & (Y[:, 1] <= YL[1])).mean()
             if inview < 0.5:
-                ax.text(0.5, 0.5, "範囲の外", transform=ax.transAxes, ha="center", va="center", fontsize=14, zorder=10, bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="none", alpha=0.85))
+                ax.text(0.5, 0.5, "点の一部は範囲の外", transform=ax.transAxes, ha="center", va="center", fontsize=14, zorder=10, bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="none", alpha=0.85))
             ax.set_xlim(*XL); ax.set_ylim(*YL); ax.set_aspect("equal"); ax.set_xticks([]); ax.set_yticks([]); ax.set_xlabel(line)
             if i == 0:
                 ax.set_title(title)
