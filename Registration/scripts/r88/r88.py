@@ -32,7 +32,7 @@ H = os.path.expanduser("~/rizu"); OUTD = "/mnt/d/rizu/Obsidian-vault/MasterThesi
 MM = 1 / 25.4
 BLUE, ORANGE, SKY, GREEN, YELLOW, VERM, PURPLE = "#0072B2", "#E69F00", "#56B4E9", "#009E73", "#F0E442", "#D55E00", "#CC79A7"
 ST = {"generation": VERM, "pruning": PURPLE, "selection": BLUE, "success": "0.80"}
-ROLE_CR = {"R2": "target room", "R1": "similar adjacent room", "C": "corridor", "L": "left room", "R3": "room R3"}
+ROLE_CR = {"R2": "target room", "R1": "similar adjacent room", "C": "corridor", "L": "left room", "R3": "other room"}
 VALS = {}
 
 
@@ -78,7 +78,7 @@ def fig2(plt):
     Wb = np.vstack(Wb); Wb = Wb[np.random.default_rng(0).choice(len(Wb), min(len(Wb), 120000), replace=False)]
     XL, YL = (-16.0, 8.0), (-6.0, 10.0)
     cols = [(None, "Evaluation alignment"), ("prop", "Proposed"), ("stsl", "STSL"), ("fpfh", "FPFH + RANSAC"), ("fgr", "FGR")]
-    fig, axs = plt.subplots(2, 5, figsize=(190 * MM, 92 * MM)); out = []
+    fig, axs = plt.subplots(2, 5, figsize=(190 * MM, 74 * MM)); out = []
     for i, (lab, (E, f, s, k)) in enumerate(picks):
         t = "%s__%s" % (s, E); cfgE = RR.config("real", t, "full"); ref = io_utils.load_reference_cloud(cfgE); Wr = ref.points[ref.labels == NAME_TO_ID["wall"]]
         cfg = C55.cfg_of(t, f)
@@ -90,7 +90,7 @@ def fig2(plt):
             if i == 0:
                 ax.set_title(title, fontweight="bold")
             if j == 0:
-                ax.set_ylabel("Example %d" % (i + 1), fontsize=9, fontweight="bold")
+                ax.set_ylabel("Example %d\n(%s)" % (i + 1, "first 60% of frames" if f == "0p6" else "all frames"), fontsize=8.5, fontweight="bold")
             if m is None:
                 Y = metrics.apply_sim3(G, pts); ax.scatter(Y[:, 0], Y[:, 1], s=0.12, c=BLUE, alpha=0.6, rasterized=True, zorder=2); ax.set_xlabel("evaluation alignment"); continue
             x = idx[(m, E, f, s, k)]
@@ -120,13 +120,13 @@ def fig3(plt):
     pts = r77.fig1_points(); from matplotlib.lines import Line2D
     mk = {"E2": "o", "E3": "s", "R1": "^", "R2": "o", "R3": "D", "R2d": "v"}
     lab = {"E2": "Building A, BIM extent: target room", "E3": "Building A, BIM extent: target + adjacent room",
-           "R2": "CRASLAB, target room", "R1": "CRASLAB, similar adjacent room as target", "R3": "CRASLAB, room R3 as target", "R2d": "CRASLAB, target room, denser reference"}
+           "R2": "CRASLAB, target room", "R1": "CRASLAB, similar adjacent room as target", "R2d": "CRASLAB, target room, denser reference"}
     lab["R3"] = "CRASLAB, third room as target"
     v = [p["b_gen"][0] for p in pts] + [p["b_gen"][1] for p in pts] + [p["b_gen"][2] for p in pts]
     VALS["fig3"] = {"n_points": len(pts), "median_min": min(p["b_gen"][0] for p in pts), "median_max": max(p["b_gen"][0] for p in pts), "q25_min": min(p["b_gen"][1] for p in pts),
                     "q75_max": max(p["b_gen"][2] for p in pts), "n": Counter(p["data"] for p in pts)}
     for scale in ("log", "linear"):
-        fig, ax = plt.subplots(figsize=(120 * MM, 72 * MM))
+        fig, ax = plt.subplots(figsize=(120 * MM, 88 * MM))
         for p in pts:
             col = ORANGE if p["data"] == "M3" else BLUE; m, lo, hi = p["b_gen"]
             ax.plot([p["C_wall"], p["C_wall"]], [lo, hi], "-", c=col, lw=0.7, alpha=0.8)
@@ -134,11 +134,12 @@ def fig3(plt):
         ax.axhline(1.0, c="k", lw=0.8, ls="--"); ax.set_yscale(scale); ax.set_xlim(-0.02, 1)
         if scale == "linear":
             ax.set_ylim(0, None)
-        ax.set_xlabel("target-room wall coverage $C_{wall}$ (δ = 0.30 m)"); ax.set_ylabel("best displacement error after generation $b_{gen}$ [m]")
+        ax.set_xlabel("target-room wall coverage $C_{wall}$ (δ = 0.30 m)"); ax.set_ylabel("best displacement error\nafter generation $b_{gen}$ [m]")
         h = [Line2D([], [], marker=mk[r], ls="", mfc=ORANGE, mec=ORANGE, ms=5, label=lab[r]) for r in ("E2", "E3")]
         h += [Line2D([], [], marker=mk[r], ls="", mfc="none", mec=BLUE, ms=5, label=lab[r]) for r in ("R2", "R1", "R3", "R2d")]
         h += [Line2D([], [], ls="--", c="k", lw=0.8, label="1.0 m displacement bound"), Line2D([], [], ls="-", c="0.4", lw=0.8, label="interquartile range (10 perturbations)")]
-        ax.legend(handles=h, loc="upper left", bbox_to_anchor=(1.02, 1.0), frameon=False, ncol=1)
+        ax.set_xticks(np.arange(0, 1.01, 0.2))
+        ax.legend(handles=h, loc="upper center", bbox_to_anchor=(0.5, -0.16), frameon=False, ncol=2, fontsize=7.5)
         fig.tight_layout(); save(fig, "fig3_coverage_bgen_%s" % scale); plt.close(fig)
 
 
@@ -146,8 +147,8 @@ def fig3(plt):
 F4 = [("Target room, 75% depth", "r69", "R2", "q0p75_n0"), ("Target room 75% + similar adjacent room", "r69", "R2", "q0p75_n1p0"),
       ("Similar adjacent room alone", "r69", "R1", "q1p0_n0"), ("Similar adjacent room + corridor", "r69", "R1", "SC"),
       ("Building A, pattern A, last 60%", "tail", "0p6", "m3_cor_c__E2"), ("Building A, pattern A, last 80%", "tail", "0p8", "m3_cor_c__E2")]
-F4S = ["Target\n75%", "Target 75%\n+ similar\nadjacent", "Similar\nadjacent\nalone", "Similar\nadjacent\n+ corridor", "Building A\nlast 60%", "Building A\nlast 80%"]
-IN_COL = [BLUE, VERM, GREEN, PURPLE, SKY, ORANGE]; IN_MK = ["o", "s", "^", "D", "v", "X"]
+F4S = ["Target\n75%", "Target 75%\n+ similar\nadjacent", "Similar\nadjacent\nalone", "Similar\nadjacent\n+ corridor", "Building\nA, last\n60%", "Building\nA, last\n80%"]
+IN_COL = ["#000000", ORANGE, GREEN, SKY, "#8C6D00", "0.55"]; IN_MK = ["o", "s", "^", "D", "v", "X"]
 
 
 def fig4ab(plt):
@@ -177,17 +178,19 @@ def fig4ab(plt):
             parts = [("success", "success"), ("lost at generation", "generation"), ("lost at pruning", "pruning"), ("lost at selection", "selection")]
             cols = [ST["success"], ST["generation"], ST["pruning"], ST["selection"]]; key = lambda c: c
         else:
-            parts = [("success", "success")] + [(lb, "mode_" + k) for k, lb in KN]; cols = [ST["success"], GREEN, VERM, YELLOW, SKY]; key = lambda c: c
-        for (lb, c), cc in zip(parts, cols):
+            parts = [("success", "success")] + [(lb, "mode_" + k) for k, lb in KN]; cols = [ST["success"], "white", "white", "white", "white"]; key = lambda c: c
+        hat = [None, "////", "xxxx", "....", "\\\\\\\\"] if kind == "mode" else [None] * 4   # 失敗の形は段階の色と混ざらないよう、白地の模様で分ける
+        for (lb, c), cc, ht in zip(parts, cols, hat):
             v = np.array([r[key(c)] for r in rows], float); v = v / n if prop else v
-            ax.bar(x, v, width=0.7, bottom=bottom, color=cc, edgecolor="0.3", lw=0.4, label=lb)
+            ax.bar(x, v, width=0.7, bottom=bottom, color=cc, edgecolor="0.2", lw=0.5, hatch=ht, label=lb)
             for xi, (vi, bi) in enumerate(zip(v, bottom)):
                 if vi > 0:
-                    ax.text(xi, bi + vi / 2, ("%d" % round(vi * n[xi])) if prop else "%d" % vi, ha="center", va="center", fontsize=7, color="white" if cc in (ST["generation"], ST["selection"], GREEN, VERM) else "black")
+                    ax.text(xi, bi + vi / 2, ("%d" % round(vi * n[xi])) if prop else "%d" % vi, ha="center", va="center", fontsize=7, color="white" if cc in (ST["generation"], ST["selection"]) else "black",
+                            bbox=None if cc != "white" else dict(boxstyle="round,pad=0.1", facecolor="white", edgecolor="none"))
             bottom += v
-        ax.set_xticks(x); ax.set_xticklabels(F4S, fontsize=7)
-        for tl, c in zip(ax.get_xticklabels(), IN_COL):
-            tl.set_color("black")
+        ax.set_xticks(x); ax.set_xticklabels(F4S, fontsize=6.5); ax.tick_params(axis="x", pad=11)
+        for xi in x:
+            ax.plot(xi, -0.045, IN_MK[xi], c=IN_COL[xi], ms=5, transform=ax.get_xaxis_transform(), clip_on=False)
         ax.set_ylabel("fraction of trials" if prop else "trials (of 10)"); ax.set_ylim(0, 1.0 if prop else 10)
         ax.set_title("(b) Final outcome by %s (%s)" % ("loss stage" if kind == "stage" else "failure mode", "fraction" if prop else "count"))
         ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.27), ncol=2)
@@ -221,8 +224,10 @@ def fig4c(plt):
             ax.plot(c0[0], c0[1], mkr, c=cc, ms=9, mew=2.2, zorder=9)
         for nn, (x0, x1, y0, y1) in X.ROOMS.items():
             ax.plot([x0, x1, x1, x0, x0], [y0, y0, y1, y1, y0], "-", c="0.45", lw=0.5)
-            ax.text((x0 + x1) / 2, y0 + 1.2 if nn not in ("C",) else (y0 + y1) / 2, ROLE_CR[nn].replace(" ", "\n", 1) if nn != "C" else "corridor", ha="center", va="center",
-                    fontsize=7, rotation=90 if nn == "C" else 0, zorder=7, bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.85))
+            if nn == "C":
+                ax.text((x0 + x1) / 2, 16.0, "corridor", ha="center", va="center", fontsize=7, rotation=90, zorder=10, bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.9))
+            else:   # 部屋の名前は部屋の左上の角に、白地で（壁と点の上）
+                ax.text(x0 + 0.3, y1 - 0.3, ROLE_CR[nn], ha="left", va="top", fontsize=7, zorder=10, bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.9))
         ax.set_xlim(-11.0, 9.5); ax.set_ylim(-6.0, 21.0); ax.set_aspect("equal"); ax.set_xlabel("x [m]"); ax.set_ylabel("y [m]")
         ax.set_title("%s CRASLAB, %s\nk = %d, lost at %s, displacement error %.2f m" % (tag, lab, k, new_cls(tuple(bool(v) for v in e["gsaf"])), e["final"]["EO"]))
         out.append({"panel": tag, "input": "%s|%s" % (S, n), "k": k, "class_old": e["class"], "class_new": new_cls(tuple(bool(v) for v in e["gsaf"])), "final_eO": e["final"]["EO"], "final_eR": e["final"]["eR"],
@@ -261,7 +266,7 @@ def fig5(plt):
         inS = X.inbox(W, box); ax.scatter(W[~inS, 0], W[~inS, 1], s=0.04, c="0.82", rasterized=True); ax.scatter(W[inS, 0], W[inS, 1], s=0.06, c=BLUE, rasterized=True)
         ax.set_aspect("equal"); ax.set_xlim(-11, 9.5); ax.set_ylim(-6, 21); ax.set_xticks([]); ax.set_yticks([])
     fig, axs = plt.subplots(2, 3, figsize=(190 * MM, 170 * MM)); c = R71.cr_centers()[S]; out = []
-    for j, (vn, m, title) in enumerate((("1", None, "(1) Original point cloud"), ("2", ins, "(2) Points outside the BIM extent removed"), ("3_s0", m3, "(3) Same number of points removed at random"))):
+    for j, (vn, m, title) in enumerate((("1", None, "(1) Original\npoint cloud"), ("2", ins, "(2) Points outside the\nBIM extent removed"), ("3_s0", m3, "(3) Same number of\npoints removed at random"))):
         sp = preprocess.prepare(metrics.transform_cloud(src if m is None else sub(m), P), cfg)
         sc = np.array([float(metrics.class_inlier_ratio(sp, dp, T, th)) for T in Ts]); top = int(np.argsort(-sc, kind="stable")[0])
         Yt = metrics.apply_sim3(G @ np.linalg.inv(P), sp.points); it = X.inbox(Yt, box); Yc = metrics.apply_sim3(Ts[top], sp.points)
@@ -276,7 +281,7 @@ def fig5(plt):
     h = [Line2D([], [], c="0.82", lw=2, label="other IFC walls"), Line2D([], [], c=BLUE, lw=2, label="IFC walls of the reference room"),
          Line2D([], [], marker="o", ls="", mfc=ORANGE, mec=ORANGE, ms=4, label="points inside the BIM extent"), Line2D([], [], marker="o", ls="", mfc=PURPLE, mec=PURPLE, ms=4, label="points outside the BIM extent"),
          Line2D([], [], marker="o", ls="", mfc=GREEN, mec=GREEN, ms=4, label="placed by a qualifying candidate"), Line2D([], [], marker="o", ls="", mfc=VERM, mec=VERM, ms=4, label="placed by a nonqualifying candidate")]
-    fig.tight_layout(); fig.legend(handles=h, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 0.02)); save(fig, "fig5_rescore_clouds"); plt.close(fig)
+    fig.tight_layout(); fig.legend(handles=h, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.01)); save(fig, "fig5_rescore_clouds"); plt.close(fig)
     VALS["fig5"] = {"k": k, "variants": out}
 
 
@@ -314,11 +319,12 @@ def plan_A(plt):
             i = int(f * (len(xy) - 1)); j = min(len(xy) - 1, i + 15)
             ax.annotate("", xy=xy[j], xytext=xy[i], arrowprops=dict(arrowstyle="-|>", color=VERM, lw=1.2), zorder=5)
         ax.plot(*xy[0], "o", c="k", ms=5, zorder=6); ax.plot(*xy[-1], "s", c="k", ms=5, zorder=6)
-        ax.annotate("start", xy[0], xytext=(-22, -10), textcoords="offset points", fontsize=8, zorder=7)
-        ax.annotate("end", xy[-1], xytext=(6, -10), textcoords="offset points", fontsize=8, zorder=7)
-        for txt, (x, y) in (("target room", (-1.5, -2.0)), ("adjacent room", (-10.3, 2.6)), ("corridor", (12.0, 6.8))):
+        so, eo = ((6, -4), (6, -10)) if lab == "A" else ((8, 4), (8, -12))
+        for t_, p_, o_ in (("start", xy[0], so), ("end", xy[-1], eo)):
+            ax.annotate(t_, p_, xytext=o_, textcoords="offset points", fontsize=8, zorder=7, bbox=dict(boxstyle="round,pad=0.1", facecolor="white", edgecolor="none", alpha=0.85))
+        for txt, (x, y) in (("target room", (-1.5, -2.0)), ("adjacent room", (-10.3, 2.6)), ("corridor (outside the BIM extent)", (18.0, 9.0))):
             ax.text(x, y, txt, fontsize=8, ha="center", va="center", zorder=7, bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.85))
-        ax.set_aspect("equal"); ax.set_xlim(-15, 35); ax.set_ylim(-5.5, 9.5); ax.set_xlabel("x [m]"); ax.set_ylabel("y [m]")
+        ax.set_aspect("equal"); ax.set_xlim(-15, 35); ax.set_ylim(-5.5, 10.0); ax.set_xlabel("x [m]"); ax.set_ylabel("y [m]")
         ax.set_title("(%s) Building A, capture pattern %s: %s" % ("a" if lab == "A" else "b", lab,
                      "starts in the adjacent room, walks the corridor and ends in the target room" if lab == "A" else "starts in the target room, visits the adjacent room and corridor and returns"))
     h = [Line2D([], [], marker="s", ls="", mfc="#9CC5E6", mec="#9CC5E6", ms=7, label="BIM extent of reference 1 (target room)"),
@@ -339,7 +345,7 @@ def plan_C(plt):
     W = z["points"][z["labels"] == NAME_TO_ID["wall"]]; W = W[rg.choice(len(W), 200000, replace=False)]
     DW = z["points"][np.isin(z["labels"], [NAME_TO_ID["door"], NAME_TO_ID["window"]])]; DW = DW[rg.choice(len(DW), min(len(DW), 30000), replace=False)]
     i2, i1 = X.inbox(W, X.box("R2")), X.inbox(W, X.box("R1")); sh = i2 & i1
-    fig, ax = plt.subplots(figsize=(110 * MM, 125 * MM))
+    fig, ax = plt.subplots(figsize=(120 * MM, 150 * MM))
     ax.scatter(W[~(i1 | i2), 0], W[~(i1 | i2), 1], s=0.05, c="0.75", rasterized=True)
     ax.scatter(W[i2 & ~sh, 0], W[i2 & ~sh, 1], s=0.08, c=BLUE, rasterized=True); ax.scatter(W[i1 & ~sh, 0], W[i1 & ~sh, 1], s=0.08, c=PURPLE, rasterized=True)
     ax.scatter(W[sh, 0], W[sh, 1], s=0.1, c="k", rasterized=True); ax.scatter(DW[:, 0], DW[:, 1], s=0.05, c="0.5", rasterized=True)
@@ -348,7 +354,7 @@ def plan_C(plt):
     for q, ls in ((0.5, ":"), (0.75, "-.")):
         b = X.box("R2", q); ax.plot([b[0], b[1]], [b[3], b[3]], ls, c=VERM, lw=1.3)
     for nn, (x0, x1, y0, y1) in X.ROOMS.items():
-        t = {"R2": "target room", "R1": "similar\nadjacent room", "C": "corridor", "L": "left room", "R3": "room R3"}[nn]
+        t = {"R2": "target room", "R1": "similar\nadjacent room", "C": "corridor", "L": "left room", "R3": "other room"}[nn]
         ax.text((x0 + x1) / 2, (y0 + y1) / 2, t, ha="center", va="center", fontsize=8, rotation=90 if nn == "C" else 0,
                 bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.85))
     ax.set_aspect("equal"); ax.set_xlim(-11, 9.5); ax.set_ylim(-6, 21); ax.set_xlabel("x [m]"); ax.set_ylabel("y [m]"); ax.set_title("CRASLAB dataset: rooms, BIM extents and depth cuts")
@@ -356,7 +362,7 @@ def plan_C(plt):
          Line2D([], [], c="k", lw=2, label="wall shared by the two rooms"), Line2D([], [], c="0.75", lw=2, label="other IFC walls"), Line2D([], [], c="0.5", lw=2, label="IFC doors and windows"),
          Line2D([], [], c="k", lw=1.0, ls="-", label="BIM extent, reference 1 (target room)"), Line2D([], [], c="k", lw=1.0, ls="--", label="BIM extent, reference 2 (similar adjacent room)"),
          Line2D([], [], c=VERM, lw=1.3, ls=":", label="target-room crop, 50% depth"), Line2D([], [], c=VERM, lw=1.3, ls="-.", label="target-room crop, 75% depth")]
-    ax.legend(handles=h, loc="upper left", bbox_to_anchor=(1.02, 1.0), frameon=False)
+    ax.legend(handles=h, loc="upper center", bbox_to_anchor=(0.5, -0.08), frameon=False, ncol=2, fontsize=7.5)
     fig.tight_layout(); save(fig, "plan_craslab"); plt.close(fig)
     VALS["plan_C"] = {"box_R2": X.box("R2"), "box_R1": X.box("R1"), "room_R2": X.ROOMS["R2"], "room_R1": X.ROOMS["R1"], "shared_wall_points": int(sh.sum())}
 
