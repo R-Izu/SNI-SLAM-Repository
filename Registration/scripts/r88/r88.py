@@ -90,9 +90,9 @@ def fig2(plt):
             if i == 0:
                 ax.set_title(title, fontweight="bold")
             if j == 0:
-                ax.set_ylabel("Example %d\n(%s)" % (i + 1, "first 60% of frames" if f == "0p6" else "all frames"), fontsize=8.5, fontweight="bold")
+                ax.set_ylabel("Example %d\n%s" % (i + 1, "first 60%" if f == "0p6" else "all frames"), fontsize=8, fontweight="bold")
             if m is None:
-                Y = metrics.apply_sim3(G, pts); ax.scatter(Y[:, 0], Y[:, 1], s=0.12, c=BLUE, alpha=0.6, rasterized=True, zorder=2); ax.set_xlabel("evaluation alignment"); continue
+                Y = metrics.apply_sim3(G, pts); ax.scatter(Y[:, 0], Y[:, 1], s=0.12, c=BLUE, alpha=0.6, rasterized=True, zorder=2); continue
             x = idx[(m, E, f, s, k)]
             if none_est(x):
                 ax.text(0.5, 0.5, "no estimate", transform=ax.transAxes, ha="center", va="center", fontsize=9, zorder=10, bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="none", alpha=0.85))
