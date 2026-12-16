@@ -50,8 +50,7 @@ def main():
     adv = {v[0] for v in best.values()}
 
     # 表示の範囲：全候補（短い ICP の後・通常の ICP の後・最終）と参照の点の 1〜99% の外接箱を、どの枠でも同じにする
-    allp = np.vstack([ref] + cl["4_icp16"] + cl["5_prune4"] + cl["6_final"])
-    lo, hi = np.percentile(allp, 1, axis=0) - 1.0, np.percentile(allp, 99, axis=0) + 1.0
+    lo, hi = ref.min(0) - 8.0, ref.max(0) + 8.0   # 参照の外接箱 ± 8 m（誤った候補は一部が枠の外に出る）
     span = max(hi[0] - lo[0], (hi[1] - lo[1]) * 1.5); cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
     lo[0], hi[0], lo[1], hi[1] = cx - span / 2, cx + span / 2, cy - span / 3, cy + span / 3   # 横 3：縦 2 の枠
     W, Hh = 190 * MM, 100 * MM
@@ -61,9 +60,9 @@ def main():
         return fig.add_axes([x, y, w, w * W / Hh * 2 / 3])
 
     def plan(ax, X, col, frame="0.75", fw=0.6, ls="-", alpha=0.85, s=0.25):
-        ax.scatter(ref[:, 0], ref[:, 1], s=0.05, c=BLUE, alpha=0.25, rasterized=True, linewidths=0)
         if X is not None:
             ax.scatter(X[:, 0], X[:, 1], s=s, c=col, alpha=alpha, rasterized=True, linewidths=0)
+        ax.scatter(ref[:, 0], ref[:, 1], s=0.04, c=BLUE, alpha=0.35, rasterized=True, linewidths=0)   # BIM は候補の上に半透明で
         ax.set_xlim(lo[0], hi[0]); ax.set_ylim(lo[1], hi[1]); ax.set_xticks([]); ax.set_yticks([])
         for sp in ax.spines.values():
             sp.set_edgecolor(frame); sp.set_linewidth(fw); sp.set_linestyle(ls)
@@ -78,7 +77,7 @@ def main():
     ax = axes(0.0, 0.56, 0.17); plan(ax, None, ORANGE); ax.set_title("BIM reference point cloud\n(class-labelled)", fontsize=7)
     ax = axes(0.0, 0.20, 0.17); plan(ax, init, ORANGE, s=0.2); ax.set_title("observed point cloud\n(class-labelled, input pose)", fontsize=7)
     # (b)
-    fig.text(0.20, 0.97, "(b) Generation: 16 candidates (4 orientations × 4 positions,\n      after short ICP)", fontsize=9, fontweight="bold", va="top")
+    fig.text(0.20, 0.97, "(b) Generation", fontsize=9, fontweight="bold", va="top"); fig.text(0.20, 0.925, "16 candidates: 4 orientations × 4 positions,\nafter short ICP", fontsize=7.5, va="top")
     tw = 0.085; vals_b = []
     for i, r in enumerate(st["4_icp16"]):
         y, j = int(r["yaw_index"]), i % 4; ok = r["correct_main"] == "1"; go = i in adv
@@ -90,7 +89,7 @@ def main():
             ax.set_title("position %d" % (j + 1), fontsize=7)
         vals_b.append({"cand": i, "yaw": y, "eO": float(r["eO_m"]), "eR": float(r["eR_deg"]), "score_short_recomputed": float(r["score_short_recomputed"]), "advances": go, "qualifying": ok})
     # (c)
-    fig.text(0.60, 0.97, "(c) Candidate pruning:\n      final four, after ICP", fontsize=9, fontweight="bold", va="top"); vals_c = []
+    fig.text(0.60, 0.97, "(c) Candidate pruning", fontsize=9, fontweight="bold", va="top"); fig.text(0.60, 0.925, "final four: one per orientation,\nafter ICP", fontsize=7.5, va="top"); vals_c = []
     for i, r in enumerate(st["5_prune4"]):
         ok = r["correct_main"] == "1"; sel = r["selected"] == "1"
         ax = axes(0.605 + (i % 2) * 0.105, 0.55 - (i // 2) * 0.30, 0.10); f, w_, l_ = style(sel, ok)
@@ -98,7 +97,7 @@ def main():
         ax.set_title("orient. %d\noverlap %.3f" % (int(r["yaw_index"]) + 1, float(r["score_record"])), fontsize=7)
         vals_c.append({"cand": i, "yaw": int(r["yaw_index"]), "score": float(r["score_record"]), "eO": float(r["eO_m"]), "eR": float(r["eR_deg"]), "selected": sel, "qualifying": ok})
     # (d)
-    fig.text(0.83, 0.97, "(d) Selection:\n      highest same-class\n      overlap", fontsize=9, fontweight="bold", va="top")
+    fig.text(0.83, 0.97, "(d) Selection", fontsize=9, fontweight="bold", va="top"); fig.text(0.83, 0.925, "candidate with the highest\nsame-class overlap", fontsize=7.5, va="top")
     r = st["6_final"][0]; ok = r["correct_main"] == "1"; ax = axes(0.83, 0.40, 0.17)
     plan(ax, cl["6_final"][0], ORANGE, GREEN if ok else "black", 2.0, "-", s=0.2)
     ax.set_xlabel("overlap %.3f\nrotation error %.1f°\ndisplacement error %.2f m" % (float(r["score_record"]), float(r["eR_deg"]), float(r["eO_m"])), fontsize=7)
