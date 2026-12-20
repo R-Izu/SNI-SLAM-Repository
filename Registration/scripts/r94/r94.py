@@ -118,8 +118,7 @@ def main():
     fig.savefig(OUTD + "/fig_3d_inputs.pdf", bbox_inches="tight"); fig.savefig(OUTD + "/fig_3d_inputs.png", dpi=300, bbox_inches="tight"); plt.close(fig)
     # パネル別
     for k, (lim, title, layers, notes) in panels.items():
-        w = 190 if k in ("a", "b") else 95
-        fig = plt.figure(figsize=(w * MM, (62 if k in ("a", "b") else 95) * MM)); ax = fig.add_axes([0, 0, 1, 1], projection="3d"); draw(ax, layers, lim, title, notes, AZ[k]); ax.dist = DIST[k]
+        fig = plt.figure(figsize=(190 * MM, 210 * MM)); ax = fig.add_axes(pos[k], projection="3d"); draw(ax, layers, lim, title, notes, AZ[k]); ax.dist = DIST[k]   # 1 枚の図と同じ配置で描き、余白を切る
         fig.savefig(OUTD + "/fig_3d_%s.png" % k, dpi=300, bbox_inches="tight"); plt.close(fig)
     json.dump(VALS, open(OUTD + "/values.json", "w"), indent=1); print(json.dumps({k: v for k, v in VALS.items() if k != "building_A"}, default=str)[:800])
 
