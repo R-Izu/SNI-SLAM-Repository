@@ -87,6 +87,13 @@ def data():
     return D, z0A, z0C
 
 
+def crop(path, pad=20):
+    """余白（白）を切る。bbox_inches="tight" は 3 次元の軸の枠で切るため、枠の外に描いた点まで切れる"""
+    from PIL import Image
+    im = Image.open(path).convert("RGB"); a = np.asarray(im); m = (a < 250).any(axis=2); ys, xs = np.where(m)
+    im.crop((max(xs.min() - pad, 0), max(ys.min() - pad, 0), min(xs.max() + pad, a.shape[1]), min(ys.max() + pad, a.shape[0]))).save(path, dpi=(300, 300))
+
+
 def main():
     plt = setup(); from matplotlib.lines import Line2D
     from regbim.labels import LABEL_COLORS, CLASS_NAMES
@@ -115,11 +122,11 @@ def main():
     for k, (lim, title, layers, notes) in panels.items():
         ax = fig.add_axes(pos[k], projection="3d"); draw(ax, layers, lim, title, notes, AZ[k]); ax.dist = DIST[k]
     fig.legend(handles=hl, loc="lower center", ncol=4, frameon=False, fontsize=7.5, title="classes (ceiling not drawn; points above %.1f m from the floor not drawn)" % CUT, title_fontsize=7.5)
-    fig.savefig(OUTD + "/fig_3d_inputs.pdf", bbox_inches="tight"); fig.savefig(OUTD + "/fig_3d_inputs.png", dpi=300, bbox_inches="tight"); plt.close(fig)
+    fig.savefig(OUTD + "/fig_3d_inputs.pdf"); fig.savefig(OUTD + "/fig_3d_inputs.png", dpi=300); plt.close(fig); crop(OUTD + "/fig_3d_inputs.png")
     # パネル別
     for k, (lim, title, layers, notes) in panels.items():
         fig = plt.figure(figsize=(190 * MM, 210 * MM)); ax = fig.add_axes(pos[k], projection="3d"); draw(ax, layers, lim, title, notes, AZ[k]); ax.dist = DIST[k]   # 1 枚の図と同じ配置で描き、余白を切る
-        fig.savefig(OUTD + "/fig_3d_%s.png" % k, dpi=300, bbox_inches="tight"); plt.close(fig)
+        fig.savefig(OUTD + "/fig_3d_%s.png" % k, dpi=300); plt.close(fig); crop(OUTD + "/fig_3d_%s.png" % k)
     json.dump(VALS, open(OUTD + "/values.json", "w"), indent=1); print(json.dumps({k: v for k, v in VALS.items() if k != "building_A"}, default=str)[:800])
 
 
