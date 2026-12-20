@@ -127,7 +127,7 @@ def main():
     pos = {"a": [0.0, 0.69, 1.0, 0.29], "b": [0.0, 0.41, 1.0, 0.29], "c1": [0.0, 0.06, 0.5, 0.34], "c2": [0.5, 0.06, 0.5, 0.34]}
     img = {}
     for k, (lim, title, layers, notes) in panels.items():
-        fig = plt.figure(figsize=(190 * MM, 210 * MM), dpi=600); ax = fig.add_axes(pos[{"b": "a", "c2": "c1"}.get(k, k)], projection="3d")   # 組の 2 枚は同じ位置に描く（同じ範囲で切るため）; draw(ax, layers, lim, None, notes, AZ[k]); ax.dist = DIST[k]
+        fig = plt.figure(figsize=(190 * MM, 210 * MM), dpi=600); ax = fig.add_axes(pos[{"b": "a", "c2": "c1"}.get(k, k)], projection="3d"); draw(ax, layers, lim, None, notes, AZ[k]); ax.dist = DIST[k]   # 組の 2 枚は同じ位置に描く（同じ範囲で切るため）
         fig.canvas.draw(); img[k] = np.asarray(fig.canvas.buffer_rgba())[:, :, :3].copy(); plt.close(fig)
     box = {}
     for pair in (("a", "b"), ("c1", "c2")):
