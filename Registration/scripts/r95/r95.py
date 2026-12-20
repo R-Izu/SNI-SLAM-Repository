@@ -48,7 +48,7 @@ def fig2():
     from matplotlib.lines import Line2D
     plt = R.plt_setup(); rg = np.random.default_rng(0)
     # R95：配置を mm で決める（図の上端からの距離）。Building A の軸は x 50 m × y 15.5 m、CRASLAB は x 20.5 m × y 27 m（どちらも縦横比 1）
-    FW, FH = 190.0, 128.0; wA = 105.0; hAm = wA * 15.5 / 50.0; L = 11.0; T1 = 5.0; T2 = T1 + hAm + 14.0
+    FW = 190.0; wA = 105.0; hAm = wA * 15.5 / 50.0; L = 11.0; T1 = 5.0; T2 = T1 + hAm + 14.0; LEG1 = T2 + hAm + 11.0; LEG2 = LEG1 + 27.0; FH = LEG2 + 23.0
     hB = T2 + hAm - T1; wB = hB * 20.5 / 27.0; LB = FW - 2.0 - wB
     box = lambda left, top, w, h: [left / FW, 1 - (top + h) / FH, w / FW, h / FH]
     LAYOUT = {"a1": box(L, T1, wA, hAm), "a2": box(L, T2, wA, hAm), "b": box(LB, T1, wB, hB)}
