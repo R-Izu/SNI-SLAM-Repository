@@ -53,11 +53,16 @@ def keep(P, L, z0):
 def draw(ax, layers, lim, title, notes=(), azim=AZIM):
     for P, c, s, a in layers:
         ax.scatter(P[:, 0], P[:, 1], P[:, 2], s=s, c=c, alpha=a, depthshade=False, rasterized=True, linewidths=0).set_clip_on(False)   # 3 次元の軸は縦横比をそろえると枠が狭まり、横に長い建物の端が切れるため、点を枠で切らない
-    for txt, xyz in notes:
-        ax.text(*xyz, txt, fontsize=7.5, color="black", zorder=20, bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.85))
+    for nt in notes:   # (文字, 位置) か (文字, 位置, 指す先)。指す先があれば細い線で結ぶ
+        txt, xyz = nt[0], nt[1]
+        if len(nt) > 2:
+            ax.plot(*[[xyz[i], nt[2][i]] for i in range(3)], "-", c="black", lw=0.6, zorder=19).__getitem__(0).set_clip_on(False)
+        ax.text(*xyz, txt, fontsize=7.5, color="black", zorder=20, ha="center", va="center", bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.85))
     (x0, x1), (y0, y1), (z0, z1) = lim
     ax.set_xlim(x0, x1); ax.set_ylim(y0, y1); ax.set_zlim(z0, z1); ax.set_box_aspect((x1 - x0, y1 - y0, (z1 - z0) * 1.0))
-    ax.view_init(elev=ELEV, azim=azim); ax.set_axis_off(); ax.set_title(title, fontsize=8.5, loc="left", pad=0)
+    ax.view_init(elev=ELEV, azim=azim); ax.set_axis_off()
+    if title:
+        ax.set_title(title, fontsize=8.5, loc="left", pad=0)
 
 
 def data():
@@ -108,26 +113,51 @@ def main():
         "b": (limA, "(b) Building A: observed point cloud (pattern A, all frames), evaluation alignment",
               [(PB[~inB], [GRAY], 0.15, 0.35), (PB[inB], colors(LB[inB]), 0.15, 0.8)], [("corridor: outside the BIM extent", (6.0, 9.0, z0A + 2.0))]),
         "c1": (limC, "(c1) CRASLAB: BIM reference of Room 2", [(W, [(0.85, 0.85, 0.85)], 0.05, 0.4), (PC1, colors(LC1), 0.5, 0.9)],
-               [("Room 2", (4.6, 7.0, z0C + CUT)), ("Room 1", (4.6, -1.0, z0C + CUT))]),
+               [("Room 2", (4.6, 7.0, z0C + CUT)), ("Room 1", (4.6, -3.4, z0C + 0.05), (4.6, -1.2, z0C + 0.05))]),
         "c2": (limC, "(c2) CRASLAB: Room 2 (75%) + Room 1,\nevaluation alignment",
                [(W, [(0.85, 0.85, 0.85)], 0.05, 0.4), (PC2[~inC], [GRAY], 0.15, 0.35), (PC2[inC], colors(LC2[inC]), 0.15, 0.8)],
-               [("Room 2", (4.6, 7.0, z0C + CUT)), ("Room 1", (4.6, -1.0, z0C + CUT))]),
+               [("Room 2", (4.6, 7.0, z0C + CUT)), ("Room 1", (4.6, -3.4, z0C + 0.05), (4.6, -1.2, z0C + 0.05))]),
     }
     cls = [c for c in CLASS_NAMES if c != "ceiling"]
     hl = [Line2D([], [], marker="o", ls="", mfc=LABEL_COLORS[CLASS_NAMES.index(c)] / 255, mec="none", ms=5, label=c) for c in cls]
     hl += [Line2D([], [], marker="o", ls="", mfc=GRAY, mec="none", ms=5, label="observed points outside the BIM extent"),
            Line2D([], [], marker="o", ls="", mfc=(0.85, 0.85, 0.85), mec="none", ms=5, label="other IFC walls (context)")]
-    # 1 枚にまとめたもの
-    fig = plt.figure(figsize=(190 * MM, 210 * MM))
+    # R94b：各パネルを 1 枚の図と同じ配置で 600 dpi に描き、(a)(b) と (c1)(c2) の組ごとに同じ範囲で白い余白を切ってから、
+    # 全幅 190 mm（300 dpi で 2244 px）の図に並べる。組の 2 枚は同じ切り方なので、縮尺と位置は組の中で同じ
     pos = {"a": [0.0, 0.69, 1.0, 0.29], "b": [0.0, 0.41, 1.0, 0.29], "c1": [0.0, 0.06, 0.5, 0.34], "c2": [0.5, 0.06, 0.5, 0.34]}
+    img = {}
     for k, (lim, title, layers, notes) in panels.items():
-        ax = fig.add_axes(pos[k], projection="3d"); draw(ax, layers, lim, title, notes, AZ[k]); ax.dist = DIST[k]
-    fig.legend(handles=hl, loc="lower center", ncol=4, frameon=False, fontsize=7.5, title="classes (ceiling not drawn; points above %.1f m from the floor not drawn)" % CUT, title_fontsize=7.5)
-    fig.savefig(OUTD + "/fig_3d_inputs.pdf"); fig.savefig(OUTD + "/fig_3d_inputs.png", dpi=300); plt.close(fig); crop(OUTD + "/fig_3d_inputs.png", keep_width=True)
-    # パネル別
-    for k, (lim, title, layers, notes) in panels.items():
-        fig = plt.figure(figsize=(190 * MM, 210 * MM)); ax = fig.add_axes(pos[k], projection="3d"); draw(ax, layers, lim, title, notes, AZ[k]); ax.dist = DIST[k]   # 1 枚の図と同じ配置で描き、余白を切る
-        fig.savefig(OUTD + "/fig_3d_%s.png" % k, dpi=300); plt.close(fig); crop(OUTD + "/fig_3d_%s.png" % k)
+        fig = plt.figure(figsize=(190 * MM, 210 * MM), dpi=600); ax = fig.add_axes(pos[k], projection="3d"); draw(ax, layers, lim, None, notes, AZ[k]); ax.dist = DIST[k]
+        fig.canvas.draw(); img[k] = np.asarray(fig.canvas.buffer_rgba())[:, :, :3].copy(); plt.close(fig)
+    box = {}
+    for pair in (("a", "b"), ("c1", "c2")):
+        m = np.zeros(img[pair[0]].shape[:2], bool)
+        for k in pair:
+            m |= (img[k] < 250).any(axis=2)
+        ys, xs = np.where(m); pad = 30
+        bx = (max(xs.min() - pad, 0), max(ys.min() - pad, 0), min(xs.max() + pad, m.shape[1]), min(ys.max() + pad, m.shape[0]))
+        for k in pair:
+            box[k] = bx; img[k] = img[k][bx[1]:bx[3], bx[0]:bx[2]]
+    VALS["crop_600dpi_px"] = {k: list(map(int, v)) for k, v in box.items()}
+    W_mm, gap, tt, tt2, leg = 190.0, 2.0, 4.5, 8.0, 15.0
+    hA = W_mm * img["a"].shape[0] / img["a"].shape[1]; hB = W_mm * img["b"].shape[0] / img["b"].shape[1]
+    wC = (W_mm - gap) / 2; hC = wC * img["c1"].shape[0] / img["c1"].shape[1]
+    Ht = tt + hA + tt + hB + tt2 + hC + leg
+    fig = plt.figure(figsize=(W_mm * MM, Ht * MM))
+    def put(k, x, ytop, w, h, title):
+        ax = fig.add_axes([x / W_mm, 1 - (ytop + h) / Ht, w / W_mm, h / Ht]); ax.imshow(img[k], interpolation="lanczos"); ax.set_axis_off()
+        fig.text(x / W_mm, 1 - (ytop - 0.6) / Ht, title, fontsize=8.5, ha="left", va="bottom")
+    y = tt; put("a", 0, y, W_mm, hA, panels["a"][1]); y += hA + tt
+    put("b", 0, y, W_mm, hB, panels["b"][1]); y += hB + tt
+    y += tt2 - tt   # (c2) の題は 2 行
+    put("c1", 0, y, wC, hC, panels["c1"][1]); put("c2", wC + gap, y, wC, hC, panels["c2"][1])
+    fig.legend(handles=hl, loc="lower center", bbox_to_anchor=(0.5, 0.0), ncol=4, frameon=False, fontsize=7.5,
+               title="classes (ceiling not drawn; points above %.1f m from the floor not drawn)" % CUT, title_fontsize=7.5)
+    fig.savefig(OUTD + "/fig_3d_inputs.pdf"); fig.savefig(OUTD + "/fig_3d_inputs.png", dpi=300); plt.close(fig)
+    # パネル別：切った画像を 300 dpi 相当（半分）にして保存（題は付けない。題は 1 枚の図と報告にある）
+    from PIL import Image
+    for k in panels:
+        im = Image.fromarray(img[k]); im = im.resize((im.width // 2, im.height // 2), Image.LANCZOS); im.save(OUTD + "/fig_3d_%s.png" % k, dpi=(300, 300))
     json.dump(VALS, open(OUTD + "/values.json", "w"), indent=1); print(json.dumps({k: v for k, v in VALS.items() if k != "building_A"}, default=str)[:800])
 
 
