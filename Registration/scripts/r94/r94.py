@@ -23,6 +23,7 @@ import r68 as X                                                 # noqa: E402
 
 H = os.path.expanduser("~/rizu"); OUTD = "/mnt/d/rizu/Obsidian-vault/MasterThesis_of_BIM_Vault/00_Coordination/Reports/assets/r94"
 MM = 1 / 25.4; CUT = 2.5; ELEV, AZIM = 38.0, -62.0
+DIST = {"a": 4.4, "b": 4.4, "c1": 6.2, "c2": 6.2}   # 3 次元の図の視点の距離（小さいほど大きく写る）。Building A は横に長いので近づける
 VALS = {}
 
 
@@ -81,7 +82,7 @@ def data():
     Y = metrics.apply_sim3(GC, s2.points); Pc, Lc = keep(*sub(Y, s2.labels.astype(int), 120000), z0C); ins = X.inbox(Pc, X.box("R2")); D["c2"] = (Pc, Lc, ins)
     VALS["craslab"] = {"reference": "~/rizu/r69_data/refs/R2.npz", "observation": "~/rizu/r69_data/inputs/R2_q0p75_n1p0.ply", "G_C": GC.tolist(), "floor_z": z0C,
                        "context_walls": "~/rizu/craslab/craslab_ifc_dense5m_n.npz", "outside_fraction_drawn": float(1 - ins.mean())}
-    VALS["view"] = {"elev_deg": ELEV, "azim_deg": AZIM, "cut_above_floor_m": CUT, "ceiling_class_removed": True, "points_per_cloud_max": 120000}
+    VALS["view"] = {"elev_deg": ELEV, "azim_deg": AZIM, "dist": DIST, "limits_building_A_xy": [[-15.0, 22.0], [-6.0, 9.5]], "limits_craslab_xy": [[-10.5, 9.0], [-5.0, 20.5]], "cut_above_floor_m": CUT, "ceiling_class_removed": True, "points_per_cloud_max": 120000}
     return D, z0A, z0C
 
 
@@ -89,14 +90,14 @@ def main():
     plt = setup(); from matplotlib.lines import Line2D
     from regbim.labels import LABEL_COLORS, CLASS_NAMES
     D, z0A, z0C = data(); os.makedirs(OUTD, exist_ok=True)
-    limA = ((-15.0, 34.0), (-6.0, 9.5), (z0A - 0.1, z0A + CUT + 0.1)); limC = ((-10.5, 9.0), (-5.0, 20.5), (z0C - 0.1, z0C + CUT + 0.1))
+    limA = ((-15.0, 22.0), (-6.0, 9.5), (z0A - 0.1, z0A + CUT + 0.1)); limC = ((-10.5, 9.0), (-5.0, 20.5), (z0C - 0.1, z0C + CUT + 0.1))
     PA, LA = D["a"]; PB, LB, inB = D["b"]; PC1, LC1 = D["c1"]; PC2, LC2, inC = D["c2"]; W = D["ctx"]
     GRAY = (0.72, 0.72, 0.72)
     panels = {
         "a": (limA, "(a) Building A: BIM reference E3 (Rooms 410 and 411)", [(PA, colors(LA), 0.25, 0.9)],
-              [("corridor: not in the BIM", (8.0, 7.2, z0A + 0.2))]),
+              [("corridor: not in the BIM", (6.0, 7.2, z0A + 0.2))]),
         "b": (limA, "(b) Building A: observed point cloud (pattern A, all frames), evaluation alignment",
-              [(PB[~inB], [GRAY], 0.15, 0.35), (PB[inB], colors(LB[inB]), 0.15, 0.8)], [("corridor: outside the BIM extent", (8.0, 9.0, z0A + 1.8))]),
+              [(PB[~inB], [GRAY], 0.15, 0.35), (PB[inB], colors(LB[inB]), 0.15, 0.8)], [("corridor: outside the BIM extent", (6.0, 9.0, z0A + 2.0))]),
         "c1": (limC, "(c1) CRASLAB: BIM reference of Room 2", [(W, [(0.85, 0.85, 0.85)], 0.05, 0.4), (PC1, colors(LC1), 0.5, 0.9)],
                [("Room 2", (4.6, 7.0, z0C + CUT)), ("Room 1", (4.6, -1.0, z0C + CUT))]),
         "c2": (limC, "(c2) CRASLAB: Room 2 (75%) + Room 1, evaluation alignment",
@@ -109,15 +110,15 @@ def main():
            Line2D([], [], marker="o", ls="", mfc=(0.85, 0.85, 0.85), mec="none", ms=5, label="other IFC walls (context)")]
     # 1 枚にまとめたもの
     fig = plt.figure(figsize=(190 * MM, 210 * MM))
-    pos = {"a": [0.0, 0.70, 1.0, 0.27], "b": [0.0, 0.42, 1.0, 0.27], "c1": [0.0, 0.06, 0.5, 0.34], "c2": [0.5, 0.06, 0.5, 0.34]}
+    pos = {"a": [-0.05, 0.69, 1.1, 0.29], "b": [-0.05, 0.41, 1.1, 0.29], "c1": [0.0, 0.06, 0.5, 0.34], "c2": [0.5, 0.06, 0.5, 0.34]}
     for k, (lim, title, layers, notes) in panels.items():
-        ax = fig.add_axes(pos[k], projection="3d"); draw(ax, layers, lim, title, notes); ax.dist = 6.2
+        ax = fig.add_axes(pos[k], projection="3d"); draw(ax, layers, lim, title, notes); ax.dist = DIST[k]
     fig.legend(handles=hl, loc="lower center", ncol=4, frameon=False, fontsize=7.5, title="classes (ceiling not drawn; points above %.1f m from the floor not drawn)" % CUT, title_fontsize=7.5)
     fig.savefig(OUTD + "/fig_3d_inputs.pdf", bbox_inches="tight"); fig.savefig(OUTD + "/fig_3d_inputs.png", dpi=300, bbox_inches="tight"); plt.close(fig)
     # パネル別
     for k, (lim, title, layers, notes) in panels.items():
         w = 190 if k in ("a", "b") else 95
-        fig = plt.figure(figsize=(w * MM, (62 if k in ("a", "b") else 95) * MM)); ax = fig.add_axes([0, 0, 1, 1], projection="3d"); draw(ax, layers, lim, title, notes); ax.dist = 6.2
+        fig = plt.figure(figsize=(w * MM, (62 if k in ("a", "b") else 95) * MM)); ax = fig.add_axes([0, 0, 1, 1], projection="3d"); draw(ax, layers, lim, title, notes); ax.dist = DIST[k]
         fig.savefig(OUTD + "/fig_3d_%s.png" % k, dpi=300, bbox_inches="tight"); plt.close(fig)
     json.dump(VALS, open(OUTD + "/values.json", "w"), indent=1); print(json.dumps({k: v for k, v in VALS.items() if k != "building_A"}, default=str)[:800])
 
