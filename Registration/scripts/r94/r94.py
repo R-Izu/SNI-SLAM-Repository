@@ -50,14 +50,14 @@ def keep(P, L, z0):
     m = (L != NAME_TO_ID["ceiling"]) & (P[:, 2] <= z0 + CUT); return P[m], L[m]
 
 
-def draw(ax, layers, lim, title, notes=(), azim=AZIM):
+def draw(ax, layers, lim, title, notes=(), azim=AZIM, fs=7.5):
     for P, c, s, a in layers:
         ax.scatter(P[:, 0], P[:, 1], P[:, 2], s=s, c=c, alpha=a, depthshade=False, rasterized=True, linewidths=0).set_clip_on(False)   # 3 次元の軸は縦横比をそろえると枠が狭まり、横に長い建物の端が切れるため、点を枠で切らない
     for nt in notes:   # (文字, 位置) か (文字, 位置, 指す先)。指す先があれば細い線で結ぶ
         txt, xyz = nt[0], nt[1]
         if len(nt) > 2:
-            ax.plot(*[[xyz[i], nt[2][i]] for i in range(3)], "-", c="black", lw=0.6, zorder=19).__getitem__(0).set_clip_on(False)
-        ax.text(*xyz, txt, fontsize=7.5, color="black", zorder=20, ha="center", va="center", bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.85))
+            ax.plot(*[[xyz[i], nt[2][i]] for i in range(3)], "-", c="black", lw=0.6 * fs / 7.5, zorder=19).__getitem__(0).set_clip_on(False)
+        ax.text(*xyz, txt, fontsize=fs, color="black", zorder=20, ha="center", va="center", bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.85))
     (x0, x1), (y0, y1), (z0, z1) = lim
     ax.set_xlim(x0, x1); ax.set_ylim(y0, y1); ax.set_zlim(z0, z1); ax.set_box_aspect((x1 - x0, y1 - y0, (z1 - z0) * 1.0))
     ax.view_init(elev=ELEV, azim=azim); ax.set_axis_off()
@@ -109,9 +109,9 @@ def main():
     GRAY = (0.72, 0.72, 0.72)
     panels = {
         "a": (limA, "(a) Building A: BIM reference E3 (Rooms 410 and 411)", [(PA, colors(LA), 0.25, 0.9)],
-              [("corridor: not in the BIM", (6.0, 7.2, z0A + 0.2))]),
+              [("corridor: not in the BIM", (14.0, 7.5, z0A + 0.2))]),
         "b": (limA, "(b) Building A: observed point cloud (pattern A, all frames), evaluation alignment",
-              [(PB[~inB], [GRAY], 0.15, 0.35), (PB[inB], colors(LB[inB]), 0.15, 0.8)], [("corridor: outside the BIM extent", (6.0, 9.0, z0A + 2.0))]),
+              [(PB[~inB], [GRAY], 0.15, 0.35), (PB[inB], colors(LB[inB]), 0.15, 0.8)], [("corridor: outside the BIM extent", (14.0, 10.5, z0A + 2.3))]),
         "c1": (limC, "(c1) CRASLAB: BIM reference of Room 2", [(W, [(0.85, 0.85, 0.85)], 0.05, 0.4), (PC1, colors(LC1), 0.5, 0.9)],
                [("Room 2", (4.6, 7.0, z0C + CUT)), ("Room 1", (4.6, -3.4, z0C + 0.05), (4.6, -1.2, z0C + 0.05))]),
         "c2": (limC, "(c2) CRASLAB: Room 2 (75%) + Room 1,\nevaluation alignment",
@@ -125,10 +125,27 @@ def main():
     # R94b：各パネルを 1 枚の図と同じ配置で 600 dpi に描き、(a)(b) と (c1)(c2) の組ごとに同じ範囲で白い余白を切ってから、
     # 全幅 190 mm（300 dpi で 2244 px）の図に並べる。組の 2 枚は同じ切り方なので、縮尺と位置は組の中で同じ
     pos = {"a": [0.0, 0.69, 1.0, 0.29], "b": [0.0, 0.41, 1.0, 0.29], "c1": [0.0, 0.06, 0.5, 0.34], "c2": [0.5, 0.06, 0.5, 0.34]}
-    img = {}
-    for k, (lim, title, layers, notes) in panels.items():
-        fig = plt.figure(figsize=(190 * MM, 210 * MM), dpi=600); ax = fig.add_axes(pos[{"b": "a", "c2": "c1"}.get(k, k)], projection="3d"); draw(ax, layers, lim, None, notes, AZ[k]); ax.dist = DIST[k]   # 組の 2 枚は同じ位置に描く（同じ範囲で切るため）
-        fig.canvas.draw(); img[k] = np.asarray(fig.canvas.buffer_rgba())[:, :, :3].copy(); plt.close(fig)
+    W_mm, gap, tt, tt2, leg = 190.0, 2.0, 4.5, 8.0, 15.0
+    wC = (W_mm - gap) / 2
+
+    def render(fs):
+        img = {}
+        for k, (lim, title, layers, notes) in panels.items():
+            fig = plt.figure(figsize=(190 * MM, 210 * MM), dpi=600); ax = fig.add_axes(pos[{"b": "a", "c2": "c1"}.get(k, k)], projection="3d")   # 組の 2 枚は同じ位置に描く（同じ範囲で切るため）
+            draw(ax, layers, lim, None, notes, AZ[k], fs[k]); ax.dist = DIST[k]
+            fig.canvas.draw(); img[k] = np.asarray(fig.canvas.buffer_rgba())[:, :, :3].copy(); plt.close(fig)
+        return img
+    # 1 回目で切る範囲から拡大率を出し、図の中の文字が最後に 7.5 pt になるよう 2 回目の文字の大きさを決める
+    img = render({k: 7.5 for k in panels}); fs = {}
+    for pair, wout in ((("a", "b"), W_mm), (("c1", "c2"), wC)):
+        m = np.zeros(img[pair[0]].shape[:2], bool)
+        for k in pair:
+            m |= (img[k] < 250).any(axis=2)
+        xs = np.where(m.any(axis=0))[0]; scale = wout / ((xs.max() - xs.min() + 60) / 600 * 25.4)
+        for k in pair:
+            fs[k] = 7.5 / scale
+    VALS["note_fontsize_before_scaling_pt"] = fs
+    img = render(fs)
     box = {}
     for pair in (("a", "b"), ("c1", "c2")):
         m = np.zeros(img[pair[0]].shape[:2], bool)
@@ -139,9 +156,8 @@ def main():
         for k in pair:
             box[k] = bx; img[k] = img[k][bx[1]:bx[3], bx[0]:bx[2]]
     VALS["crop_600dpi_px"] = {k: list(map(int, v)) for k, v in box.items()}
-    W_mm, gap, tt, tt2, leg = 190.0, 2.0, 4.5, 8.0, 15.0
     hA = W_mm * img["a"].shape[0] / img["a"].shape[1]; hB = W_mm * img["b"].shape[0] / img["b"].shape[1]
-    wC = (W_mm - gap) / 2; hC = wC * img["c1"].shape[0] / img["c1"].shape[1]
+    hC = wC * img["c1"].shape[0] / img["c1"].shape[1]
     Ht = tt + hA + tt + hB + tt2 + hC + leg
     fig = plt.figure(figsize=(W_mm * MM, Ht * MM))
     def put(k, x, ytop, w, h, title):
