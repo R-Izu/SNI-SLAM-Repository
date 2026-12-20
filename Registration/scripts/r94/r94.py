@@ -23,7 +23,7 @@ import r68 as X                                                 # noqa: E402
 
 H = os.path.expanduser("~/rizu"); OUTD = "/mnt/d/rizu/Obsidian-vault/MasterThesis_of_BIM_Vault/00_Coordination/Reports/assets/r94"
 MM = 1 / 25.4; CUT = 2.5; ELEV, AZIM = 38.0, -62.0
-DIST = {"a": 5.6, "b": 5.6, "c1": 6.2, "c2": 6.2}
+DIST = {"a": 6.0, "b": 6.0, "c1": 6.2, "c2": 6.2}
 AZ = {"a": -80.0, "b": -80.0, "c1": AZIM, "c2": AZIM}   # Building A は長い廊下が横に並ぶ向き   # 3 次元の図の視点の距離（小さいほど大きく写る）。Building A は横に長いので近づける
 VALS = {}
 
@@ -52,7 +52,7 @@ def keep(P, L, z0):
 
 def draw(ax, layers, lim, title, notes=(), azim=AZIM):
     for P, c, s, a in layers:
-        ax.scatter(P[:, 0], P[:, 1], P[:, 2], s=s, c=c, alpha=a, depthshade=False, rasterized=True, linewidths=0)
+        ax.scatter(P[:, 0], P[:, 1], P[:, 2], s=s, c=c, alpha=a, depthshade=False, rasterized=True, linewidths=0).set_clip_on(False)   # 3 次元の軸は縦横比をそろえると枠が狭まり、横に長い建物の端が切れるため、点を枠で切らない
     for txt, xyz in notes:
         ax.text(*xyz, txt, fontsize=7.5, color="black", zorder=20, bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.85))
     (x0, x1), (y0, y1), (z0, z1) = lim
