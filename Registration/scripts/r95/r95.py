@@ -1,5 +1,5 @@
 """R95：Fig. 2（R91 の fig2_plans）の (b) CRASLAB を大きくする。R91 の r91_r90.py を写し、図の配置（軸の位置と大きさ、凡例の位置）と出力先だけを変えた。
-点・線・色・文字の内容は R91 と同じ。配置は mm で決める：(a1)(a2) は幅 105 mm、(b) は (a1) の上端から (a2) の下端までの高さいっぱい（縦横比は保つ）。
+点・線・色・文字の内容は R91 と同じ。配置は mm で決める：(a1)(a2) は幅 105 mm、(b) は (a1) の上端から (a2) の下端までの高さいっぱい（縦横比は保つ）。凡例は下に Building A・CRASLAB の 2 段（各 3 列）。
 全幅 190 mm（300 dpi で 2244 px）を保つため、保存で余白を切らない。
 出力：Vault `Reports/assets/r95/fig2_plans.png`・`.pdf`
 使い方：python r95.py fig2
@@ -114,8 +114,8 @@ def fig2():
           Line2D([], [], c="k", lw=2, label="wall shared by Rooms 1 and 2"), Line2D([], [], c="0.75", lw=2, label="other IFC walls"), Line2D([], [], c="0.5", lw=2, label="IFC doors and windows"),
           Line2D([], [], c="k", lw=1.0, ls="-", label="BIM extent, reference of Room 2"), Line2D([], [], c="k", lw=1.0, ls="--", label="BIM extent, reference of Room 1"),
           Line2D([], [], c=VERM, lw=1.3, ls=":", label=r"Room 2 crop, $\rho$ = 0.50 (50% depth)"), Line2D([], [], c=VERM, lw=1.3, ls="-.", label=r"Room 2 crop, $\rho$ = 0.75 (75% depth)")]
-    fig.legend(handles=hA, loc="upper left", bbox_to_anchor=(0.0, 1 - (T2 + hAm + 11.0) / FH), ncol=2, frameon=False, fontsize=7, title="(a1)(a2) Building A", title_fontsize=7.5)
-    fig.legend(handles=hC, loc="upper left", bbox_to_anchor=(LB / FW - 0.06, 1 - (T2 + hAm + 11.0) / FH), ncol=2, frameon=False, fontsize=7, title="(b) CRASLAB", title_fontsize=7.5)
+    fig.legend(handles=hA, loc="upper left", bbox_to_anchor=(0.0, 1 - LEG1 / FH), ncol=3, frameon=False, fontsize=7, title="(a1)(a2) Building A", title_fontsize=7.5)
+    fig.legend(handles=hC, loc="upper left", bbox_to_anchor=(0.0, 1 - LEG2 / FH), ncol=3, frameon=False, fontsize=7, title="(b) CRASLAB", title_fontsize=7.5)
     os.makedirs(OUTD, exist_ok=True); fig.savefig(OUTD + "/fig2_plans.pdf"); fig.savefig(OUTD + "/fig2_plans.png", dpi=300); plt.close(fig)
 
 

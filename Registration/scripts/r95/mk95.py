@@ -1,7 +1,7 @@
 """R95 のスクリプトを R91 の r91_r90.py から作る（Fig. 2 の配置だけを変える）"""
 s = open("r91_r90.py", encoding="utf-8").read()
 HEAD = ('"""R95：Fig. 2（R91 の fig2_plans）の (b) CRASLAB を大きくする。R91 の r91_r90.py を写し、図の配置（軸の位置と大きさ、凡例の位置）と出力先だけを変えた。\n'
-        '点・線・色・文字の内容は R91 と同じ。配置は mm で決める：(a1)(a2) は幅 105 mm、(b) は (a1) の上端から (a2) の下端までの高さいっぱい（縦横比は保つ）。\n'
+        '点・線・色・文字の内容は R91 と同じ。配置は mm で決める：(a1)(a2) は幅 105 mm、(b) は (a1) の上端から (a2) の下端までの高さいっぱい（縦横比は保つ）。凡例は下に Building A・CRASLAB の 2 段（各 3 列）。\n'
         '全幅 190 mm（300 dpi で 2244 px）を保つため、保存で余白を切らない。\n出力：Vault `Reports/assets/r95/fig2_plans.png`・`.pdf`\n使い方：python r95.py fig2\n\n元の説明：\n')
 s = HEAD + s[3:]
 reps = [
@@ -15,8 +15,8 @@ reps = [
      '    fig = plt.figure(figsize=(FW * MM, FH * MM))'),
     ('        ax = fig.add_subplot(gs[row, 0])', '        ax = fig.add_axes(LAYOUT["a%d" % (row + 1)])'),
     ('    ax = fig.add_subplot(gs[:, 1])', '    ax = fig.add_axes(LAYOUT["b"])'),
-    ('bbox_to_anchor=(0.02, 0.07), ncol=2', 'bbox_to_anchor=(0.0, 1 - (T2 + hAm + 11.0) / FH), ncol=2'),
-    ('bbox_to_anchor=(0.56, 0.07), ncol=2', 'bbox_to_anchor=(LB / FW - 0.06, 1 - (T2 + hAm + 11.0) / FH), ncol=2'),
+    ('bbox_to_anchor=(0.02, 0.07), ncol=2', 'bbox_to_anchor=(0.0, 1 - LEG1 / FH), ncol=3'),
+    ('bbox_to_anchor=(0.56, 0.07), ncol=2', 'bbox_to_anchor=(0.0, 1 - LEG2 / FH), ncol=3'),
     ('fig.savefig(OUTD + "/fig2_plans.pdf", bbox_inches="tight"); fig.savefig(OUTD + "/fig2_plans.png", dpi=300, bbox_inches="tight")',
      'fig.savefig(OUTD + "/fig2_plans.pdf"); fig.savefig(OUTD + "/fig2_plans.png", dpi=300)'),
 ]
