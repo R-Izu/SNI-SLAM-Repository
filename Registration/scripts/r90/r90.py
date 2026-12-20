@@ -61,8 +61,10 @@ def fig2():
         so, eo = ((6, -4), (6, -10)) if lab == "A" else ((8, 4), (8, -12))
         for t_, p_, o_ in (("start", xy[0], so), ("end", xy[-1], eo)):
             ax.annotate(t_, p_, xytext=o_, textcoords="offset points", fontsize=7.5, zorder=7, bbox=dict(boxstyle="round,pad=0.1", facecolor="white", edgecolor="none", alpha=0.85))
-        for txt, (x, y) in (("Room 411 (target room)", (-1.5, -2.0)), ("Room 410\n(adjacent\nroom)", (-10.3, 3.4)), ("corridor (outside the BIM extent)", (18.0, 9.0))):
+        for txt, (x, y) in (("Room 411 (target room)", (-1.5, -2.0)), ("corridor (outside the BIM extent)", (18.0, 9.0))):
             ax.text(x, y, txt, fontsize=7.5, ha="center", va="center", zorder=7, bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.85))
+        ax.annotate("Room 410 (adjacent room)", xy=(-12.9, 4.6), xytext=(-8.5, 9.0), fontsize=7.5, ha="center", va="center", zorder=7,   # 部屋の中は start・end の印があるので、外から矢印で指す
+                    arrowprops=dict(arrowstyle="-", color="k", lw=0.7), bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.9))
         ax.set_aspect("equal"); ax.set_xlim(-15, 35); ax.set_ylim(-5.5, 10.0); ax.set_xlabel("x [m]"); ax.set_ylabel("y [m]")
         ax.set_title("(a%d) Building A, capture pattern %s: %s" % (row + 1, lab, "starts in Room 410 and ends in Room 411" if lab == "A" else "starts and ends in Room 411"), fontsize=8, loc="left")
     hA = [Line2D([], [], marker="s", ls="", mfc="#9CC5E6", mec="#9CC5E6", ms=7, label="BIM extent of reference E2 (Room 411)"),
