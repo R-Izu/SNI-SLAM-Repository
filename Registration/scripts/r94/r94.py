@@ -87,11 +87,12 @@ def data():
     return D, z0A, z0C
 
 
-def crop(path, pad=20):
+def crop(path, pad=20, keep_width=False):
     """余白（白）を切る。bbox_inches="tight" は 3 次元の軸の枠で切るため、枠の外に描いた点まで切れる"""
     from PIL import Image
     im = Image.open(path).convert("RGB"); a = np.asarray(im); m = (a < 250).any(axis=2); ys, xs = np.where(m)
-    im.crop((max(xs.min() - pad, 0), max(ys.min() - pad, 0), min(xs.max() + pad, a.shape[1]), min(ys.max() + pad, a.shape[0]))).save(path, dpi=(300, 300))
+    x0, x1 = (0, a.shape[1]) if keep_width else (max(xs.min() - pad, 0), min(xs.max() + pad, a.shape[1]))   # 1 枚の図は全幅（190 mm＝2244 px）を保つ
+    im.crop((x0, max(ys.min() - pad, 0), x1, min(ys.max() + pad, a.shape[0]))).save(path, dpi=(300, 300))
 
 
 def main():
@@ -108,7 +109,7 @@ def main():
               [(PB[~inB], [GRAY], 0.15, 0.35), (PB[inB], colors(LB[inB]), 0.15, 0.8)], [("corridor: outside the BIM extent", (6.0, 9.0, z0A + 2.0))]),
         "c1": (limC, "(c1) CRASLAB: BIM reference of Room 2", [(W, [(0.85, 0.85, 0.85)], 0.05, 0.4), (PC1, colors(LC1), 0.5, 0.9)],
                [("Room 2", (4.6, 7.0, z0C + CUT)), ("Room 1", (4.6, -1.0, z0C + CUT))]),
-        "c2": (limC, "(c2) CRASLAB: Room 2 (75%) + Room 1, evaluation alignment",
+        "c2": (limC, "(c2) CRASLAB: Room 2 (75%) + Room 1,\nevaluation alignment",
                [(W, [(0.85, 0.85, 0.85)], 0.05, 0.4), (PC2[~inC], [GRAY], 0.15, 0.35), (PC2[inC], colors(LC2[inC]), 0.15, 0.8)],
                [("Room 2", (4.6, 7.0, z0C + CUT)), ("Room 1", (4.6, -1.0, z0C + CUT))]),
     }
@@ -122,7 +123,7 @@ def main():
     for k, (lim, title, layers, notes) in panels.items():
         ax = fig.add_axes(pos[k], projection="3d"); draw(ax, layers, lim, title, notes, AZ[k]); ax.dist = DIST[k]
     fig.legend(handles=hl, loc="lower center", ncol=4, frameon=False, fontsize=7.5, title="classes (ceiling not drawn; points above %.1f m from the floor not drawn)" % CUT, title_fontsize=7.5)
-    fig.savefig(OUTD + "/fig_3d_inputs.pdf"); fig.savefig(OUTD + "/fig_3d_inputs.png", dpi=300); plt.close(fig); crop(OUTD + "/fig_3d_inputs.png")
+    fig.savefig(OUTD + "/fig_3d_inputs.pdf"); fig.savefig(OUTD + "/fig_3d_inputs.png", dpi=300); plt.close(fig); crop(OUTD + "/fig_3d_inputs.png", keep_width=True)
     # パネル別
     for k, (lim, title, layers, notes) in panels.items():
         fig = plt.figure(figsize=(190 * MM, 210 * MM)); ax = fig.add_axes(pos[k], projection="3d"); draw(ax, layers, lim, title, notes, AZ[k]); ax.dist = DIST[k]   # 1 枚の図と同じ配置で描き、余白を切る
