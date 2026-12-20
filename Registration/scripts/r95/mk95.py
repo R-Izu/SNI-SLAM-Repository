@@ -8,15 +8,15 @@ reps = [
     ('Reports/assets/r91"', 'Reports/assets/r95"'),
     ('    fig = plt.figure(figsize=(190 * MM, 128 * MM)); gs = fig.add_gridspec(2, 2, width_ratios=[2.55, 1.0], wspace=0.12, hspace=0.32)',
      '    # R95：配置を mm で決める（図の上端からの距離）。Building A の軸は x 50 m × y 15.5 m、CRASLAB は x 20.5 m × y 27 m（どちらも縦横比 1）\n'
-     '    FW, FH = 190.0, 128.0; wA = 105.0; hA = wA * 15.5 / 50.0; L = 11.0; T1 = 5.0; T2 = T1 + hA + 14.0\n'
-     '    hB = T2 + hA - T1; wB = hB * 20.5 / 27.0; LB = FW - 2.0 - wB\n'
+     '    FW, FH = 190.0, 128.0; wA = 105.0; hAm = wA * 15.5 / 50.0; L = 11.0; T1 = 5.0; T2 = T1 + hAm + 14.0\n'
+     '    hB = T2 + hAm - T1; wB = hB * 20.5 / 27.0; LB = FW - 2.0 - wB\n'
      '    box = lambda left, top, w, h: [left / FW, 1 - (top + h) / FH, w / FW, h / FH]\n'
-     '    LAYOUT = {"a1": box(L, T1, wA, hA), "a2": box(L, T2, wA, hA), "b": box(LB, T1, wB, hB)}\n'
+     '    LAYOUT = {"a1": box(L, T1, wA, hAm), "a2": box(L, T2, wA, hAm), "b": box(LB, T1, wB, hB)}\n'
      '    fig = plt.figure(figsize=(FW * MM, FH * MM))'),
     ('        ax = fig.add_subplot(gs[row, 0])', '        ax = fig.add_axes(LAYOUT["a%d" % (row + 1)])'),
     ('    ax = fig.add_subplot(gs[:, 1])', '    ax = fig.add_axes(LAYOUT["b"])'),
-    ('bbox_to_anchor=(0.02, 0.07), ncol=2', 'bbox_to_anchor=(0.0, 1 - (T2 + hA + 11.0) / FH), ncol=2'),
-    ('bbox_to_anchor=(0.56, 0.07), ncol=2', 'bbox_to_anchor=(LB / FW - 0.06, 1 - (T2 + hA + 11.0) / FH), ncol=2'),
+    ('bbox_to_anchor=(0.02, 0.07), ncol=2', 'bbox_to_anchor=(0.0, 1 - (T2 + hAm + 11.0) / FH), ncol=2'),
+    ('bbox_to_anchor=(0.56, 0.07), ncol=2', 'bbox_to_anchor=(LB / FW - 0.06, 1 - (T2 + hAm + 11.0) / FH), ncol=2'),
     ('fig.savefig(OUTD + "/fig2_plans.pdf", bbox_inches="tight"); fig.savefig(OUTD + "/fig2_plans.png", dpi=300, bbox_inches="tight")',
      'fig.savefig(OUTD + "/fig2_plans.pdf"); fig.savefig(OUTD + "/fig2_plans.png", dpi=300)'),
 ]

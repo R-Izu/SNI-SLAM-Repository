@@ -48,10 +48,10 @@ def fig2():
     from matplotlib.lines import Line2D
     plt = R.plt_setup(); rg = np.random.default_rng(0)
     # R95：配置を mm で決める（図の上端からの距離）。Building A の軸は x 50 m × y 15.5 m、CRASLAB は x 20.5 m × y 27 m（どちらも縦横比 1）
-    FW, FH = 190.0, 128.0; wA = 105.0; hA = wA * 15.5 / 50.0; L = 11.0; T1 = 5.0; T2 = T1 + hA + 14.0
-    hB = T2 + hA - T1; wB = hB * 20.5 / 27.0; LB = FW - 2.0 - wB
+    FW, FH = 190.0, 128.0; wA = 105.0; hAm = wA * 15.5 / 50.0; L = 11.0; T1 = 5.0; T2 = T1 + hAm + 14.0
+    hB = T2 + hAm - T1; wB = hB * 20.5 / 27.0; LB = FW - 2.0 - wB
     box = lambda left, top, w, h: [left / FW, 1 - (top + h) / FH, w / FW, h / FH]
-    LAYOUT = {"a1": box(L, T1, wA, hA), "a2": box(L, T2, wA, hA), "b": box(LB, T1, wB, hB)}
+    LAYOUT = {"a1": box(L, T1, wA, hAm), "a2": box(L, T2, wA, hAm), "b": box(LB, T1, wB, hB)}
     fig = plt.figure(figsize=(FW * MM, FH * MM))
     # Building A（R88 の plan_A と同じ点・線）
     Z = {sp: np.load("Registration/output/ifc/m3_ifc_%s.npz" % sp) for sp in ("411", "410")}
@@ -114,8 +114,8 @@ def fig2():
           Line2D([], [], c="k", lw=2, label="wall shared by Rooms 1 and 2"), Line2D([], [], c="0.75", lw=2, label="other IFC walls"), Line2D([], [], c="0.5", lw=2, label="IFC doors and windows"),
           Line2D([], [], c="k", lw=1.0, ls="-", label="BIM extent, reference of Room 2"), Line2D([], [], c="k", lw=1.0, ls="--", label="BIM extent, reference of Room 1"),
           Line2D([], [], c=VERM, lw=1.3, ls=":", label=r"Room 2 crop, $\rho$ = 0.50 (50% depth)"), Line2D([], [], c=VERM, lw=1.3, ls="-.", label=r"Room 2 crop, $\rho$ = 0.75 (75% depth)")]
-    fig.legend(handles=hA, loc="upper left", bbox_to_anchor=(0.0, 1 - (T2 + hA + 11.0) / FH), ncol=2, frameon=False, fontsize=7, title="(a1)(a2) Building A", title_fontsize=7.5)
-    fig.legend(handles=hC, loc="upper left", bbox_to_anchor=(LB / FW - 0.06, 1 - (T2 + hA + 11.0) / FH), ncol=2, frameon=False, fontsize=7, title="(b) CRASLAB", title_fontsize=7.5)
+    fig.legend(handles=hA, loc="upper left", bbox_to_anchor=(0.0, 1 - (T2 + hAm + 11.0) / FH), ncol=2, frameon=False, fontsize=7, title="(a1)(a2) Building A", title_fontsize=7.5)
+    fig.legend(handles=hC, loc="upper left", bbox_to_anchor=(LB / FW - 0.06, 1 - (T2 + hAm + 11.0) / FH), ncol=2, frameon=False, fontsize=7, title="(b) CRASLAB", title_fontsize=7.5)
     os.makedirs(OUTD, exist_ok=True); fig.savefig(OUTD + "/fig2_plans.pdf"); fig.savefig(OUTD + "/fig2_plans.png", dpi=300); plt.close(fig)
 
 
