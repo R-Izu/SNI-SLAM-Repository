@@ -61,7 +61,7 @@ def fig2():
         so, eo = ((6, -4), (6, -10)) if lab == "A" else ((8, 4), (8, -12))
         for t_, p_, o_ in (("start", xy[0], so), ("end", xy[-1], eo)):
             ax.annotate(t_, p_, xytext=o_, textcoords="offset points", fontsize=7.5, zorder=7, bbox=dict(boxstyle="round,pad=0.1", facecolor="white", edgecolor="none", alpha=0.85))
-        for txt, (x, y) in (("Room 411 (target room)", (-1.5, -2.0)), ("Room 410\n(adjacent room)", (-10.3, 2.6)), ("corridor (outside the BIM extent)", (18.0, 9.0))):
+        for txt, (x, y) in (("Room 411 (target room)", (-1.5, -2.0)), ("Room 410\n(adjacent room)", (-10.3, 4.2)), ("corridor (outside the BIM extent)", (18.0, 9.0))):
             ax.text(x, y, txt, fontsize=7.5, ha="center", va="center", zorder=7, bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.85))
         ax.set_aspect("equal"); ax.set_xlim(-15, 35); ax.set_ylim(-5.5, 10.0); ax.set_xlabel("x [m]"); ax.set_ylabel("y [m]")
         ax.set_title("(a%d) Building A, capture pattern %s: %s" % (row + 1, lab, "starts in Room 410 and ends in Room 411" if lab == "A" else "starts and ends in Room 411"), fontsize=8, loc="left")
@@ -92,7 +92,7 @@ def fig2():
     ax.set_aspect("equal"); ax.set_xlim(-11, 9.5); ax.set_ylim(-6, 21); ax.set_xlabel("x [m]"); ax.set_ylabel("y [m]")
     ax.set_title("(b) CRASLAB dataset", fontsize=8, loc="left")
     hC = [Line2D([], [], c=BLUE, lw=2, label="IFC walls, Room 2"), Line2D([], [], c=PURPLE, lw=2, label="IFC walls, Room 1"),
-          Line2D([], [], c="k", lw=2, label="wall shared by Rooms 1 and 2"), Line2D([], [], c="0.75", lw=2, label="other IFC walls"),
+          Line2D([], [], c="k", lw=2, label="wall shared by Rooms 1 and 2"), Line2D([], [], c="0.75", lw=2, label="other IFC walls"), Line2D([], [], c="0.5", lw=2, label="IFC doors and windows"),
           Line2D([], [], c="k", lw=1.0, ls="-", label="BIM extent, reference of Room 2"), Line2D([], [], c="k", lw=1.0, ls="--", label="BIM extent, reference of Room 1"),
           Line2D([], [], c=VERM, lw=1.3, ls=":", label="Room 2 crop, q = 0.50 (50% depth)"), Line2D([], [], c=VERM, lw=1.3, ls="-.", label="Room 2 crop, q = 0.75 (75% depth)")]
     fig.legend(handles=hA, loc="upper left", bbox_to_anchor=(0.02, 0.07), ncol=2, frameon=False, fontsize=7, title="(a1)(a2) Building A", title_fontsize=7.5)
@@ -190,9 +190,11 @@ def n8():
 
 def main():
     os.makedirs(OUTD, exist_ok=True)
-    for f in (fig2, n5, n7, n8):
+    todo = sys.argv[1:] or ["fig2", "n5", "n7", "n8"]   # 引数で一部だけ回せる
+    for f in [globals()[n] for n in todo]:
         f(); print("done", f.__name__, flush=True)
-    json.dump(OUT, open(OUTD + "/numbers.json", "w"), indent=1, default=float); print(json.dumps(OUT, default=float)[:6000])
+    p = OUTD + "/numbers.json"; old = json.load(open(p)) if os.path.exists(p) else {}; old.update(OUT)
+    json.dump(old, open(p, "w"), indent=1, default=float); print(json.dumps(OUT, default=float)[:6000])
 
 
 if __name__ == "__main__":
