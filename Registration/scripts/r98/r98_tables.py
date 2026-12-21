@@ -78,10 +78,11 @@ def budget_rows():
 
 def budget():
     rows = budget_rows(); md = []; os.makedirs(R.OUTD, exist_ok=True)
+    SERX = [nm for nm in SER if any(in_group(nm, r["series"]) for r in rows)]   # 結果のある系列だけ
     n = len(rows); chk = Counter(all(r["check4"][k] for k in ("T_bit", "gen_bit", "short_bit", "after_bit", "scores_bit")) for r in rows)
     md += ["#### (1) 上限 K ごとの 3 段階（主の境界）", "", "試行：%d（K = 4 が記録とビット一致：%d）" % (n, chk[True]), ""]
     tab = []
-    for name in SER:
+    for name in SERX:
         x = [r for r in rows if in_group(name, r["series"])]
         for K in R.KS:
             c = Counter(r["K"][K]["class"] for r in x); t = [r["K"][K]["t"] for r in x]
@@ -90,7 +91,7 @@ def budget():
     md += md_table(["系列", "K", "試行", "成功", "作成", "絞り込み", "選択", "短い ICP の前に基準内（g0）", "短い ICP の後に基準内（s）", "1 試行の時間の中央値（s）", "候補の数の平均"], tab)
     md += ["", "#### (1) 今回の K = 4 の回し直しと記録の照合（K = 8・16 の比較の基準は今回の K = 4）", ""]
     tab = []
-    for name in SER:
+    for name in SERX:
         x = [r for r in rows if in_group(name, r["series"])]
         tab.append([name, len(x), sum(all(r["check4"][q] for q in ("T_bit", "gen_bit", "short_bit", "after_bit", "scores_bit")) for r in x),
                     sum(r["check4"]["scores_bit"] for r in x), sum(r["rec"]["class"] == r["K"][4]["class"] for r in x), sum(r["rec"]["f"] == r["K"][4]["f"] for r in x),
@@ -98,7 +99,7 @@ def budget():
     md += md_table(["系列", "試行", "すべてビット一致", "最後の 4 候補の得点がビット一致", "3 段階が同じ", "成否が同じ", "T_est の差の最大"], tab)
     md += ["", "#### (1) 表 4 で作成に数えた失敗（K = 4）のうち、K を増やしたとき", ""]
     tab = []
-    for name in SER:
+    for name in SERX:
         x = [r for r in rows if in_group(name, r["series"]) and r["K"][4]["class"] == "generation"]
         for K in [K_ for K_ in R.KS if K_ > 4]:
             c = Counter(r["K"][K]["class"] for r in x)
@@ -106,7 +107,7 @@ def budget():
     md += md_table(["系列", "K", "K = 4 で作成の失敗", "短い ICP の前に基準内", "短い ICP の後に基準内", "成功", "作成", "絞り込み", "選択"], tab)
     md += ["", "#### (1) K = 4 から K を増やしたときの最終の結果の変わり方（主の境界）", ""]
     tab = []
-    for name in SER:
+    for name in SERX:
         x = [r for r in rows if in_group(name, r["series"])]
         for K in [K_ for K_ in R.KS if K_ > 4]:
             tab.append([name, K, sum((not r["K"][4]["f"]) and r["K"][K]["f"] for r in x), sum(r["K"][4]["f"] and not r["K"][K]["f"] for r in x)])
@@ -114,14 +115,14 @@ def budget():
     md += ["", "#### (1) r*（向きの仮説ごとの順位で、短い ICP の前に基準内の候補が現れる最小の順位、全向きでの最小。回した上限 16 まで見た）", ""]
     bins = [(1, 1), (2, 2), (3, 4), (5, 8), (9, 16)]
     tab = []
-    for name in SER:
+    for name in SERX:
         x = [r for r in rows if in_group(name, r["series"])]
         v = [r["r_star"] for r in x]
         tab.append([name, len(x)] + [sum(a <= (s or 99) <= b for s in v) for a, b in bins] + [sum(s is None for s in v)])
     md += md_table(["系列", "試行", "r* = 1", "2", "3〜4", "5〜8", "9〜16", "16 位までに無い"], tab)
     md += ["", "向きの仮説ごとの重複除去の後の候補の数（上限で切る前、`n_after_dedup`）：中央値〔25%, 75%〕と最小・最大", ""]
     tab = []
-    for name in SER:
+    for name in SERX:
         v = [n for r in rows if in_group(name, r["series"]) for n in r["n_after_dedup"]]
         tab.append([name, len(v), "%.0f〔%.0f, %.0f〕" % (np.median(v), np.percentile(v, 25), np.percentile(v, 75)), min(v), max(v)])
     md += md_table(["系列", "向きの数（試行 × 向き）", "中央値〔25%, 75%〕", "最小", "最大"], tab)
