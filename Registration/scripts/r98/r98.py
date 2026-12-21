@@ -142,9 +142,112 @@ def budget(npar):
             print("cond", i + 1, len(jobs), p, "%.0fs" % (time.time() - t0), flush=True)
 
 
+# ---------------- (2) 評価用の配置を使わない採点 S1〜S3 ----------------
+"""(2)（回す前に固定した定義）
+候補は記録のまま（最後の 4 ＝ `diag.after_icp`、絞り込みの前の 16 ＝ `diag.short`）。source は記録と同じ（`r79.setup`）を P で動かし `preprocess.prepare`、参照も `preprocess.prepare`（R79 と同じ）。
+範囲（参照だけから作る。G は使わない）：参照（前処理の前）の床のラベルの点の xy を 0.25 m の区画にし、区画の和から 0.30 m 以内（0.01 m の格子の距離変換）。
+  高さは参照の床の点の z の中央値 − 0.30 m から天井の点の z の中央値 + 0.30 m（床・天井の面の点がばらつきで落ちないための余裕。回す前に固定）
+S0：記録の得点（式 (18)、`class_inlier_ratio`、0.3 m）。記録の `diag.scores`・`score_short` と照合する
+S1：候補 T で置いた source の点のうち範囲の内側の点だけで式 (18)。内側の点が 0 なら 0
+S2：a ＝ S0（観測 → 参照）、b ＝ 範囲の内側の参照の点のうち、同じクラスの T で置いた source の点が 0.3 m 以内にあるものの割合（参照 → 観測）。2ab/(a+b)、a+b = 0 なら 0
+S3：S1 − p_out。p_out ＝ T で置いた source の点のうち、床の区画から水平に 0.30 m を越えて離れた点（範囲の水平の外）の割合。
+  指示書の「参照の壁の内側にある観測点のうち、壁から 0.30 m 以上離れて外側に出る点」を、記録に視点（センサの位置）が無いため視線での判定はできず、この水平の距離で置き換えた
+首位：得点の最大。同点は記録の順で前（`np.argsort(-s, kind="stable")`、R79 と同じ）
+絞り込み：向きごとに 4 つの短い ICP の後の候補から得点の最大（同点は前）を選ぶ。選んだ候補（通常の ICP の前）が基準内かを見る
+基準内：`per_trial(T, P, G, Ω, None)` で主の境界（e_R < 45°・e_Ω < 1.0 m）。G・Ω は判定だけに使う
+対象：表 4 の 1,370 試行と R72b の 200 試行（遠い壁の系列）。全試行を採点し、記録の 3 段階（R87）で分けて数える
+"""
+SCORES = ("S0", "S1", "S2", "S3")
+
+
+def ref_range(dst):
+    from scipy import ndimage as ndi
+    from regbim.labels import NAME_TO_ID
+    fl = dst.points[dst.labels == NAME_TO_ID["floor"]]; ce = dst.points[dst.labels == NAME_TO_ID["ceiling"]]
+    cl = np.unique(np.floor(fl[:, :2] / 0.25).astype(int), axis=0)
+    lo = cl.min(0) * 0.25 - 1.0; shp = np.ceil(((cl.max(0) + 1) * 0.25 + 1.0 - lo) / 0.01).astype(int) + 1; m = np.zeros(shp, bool); n = 25
+    for i, j in cl:
+        a = np.floor((np.array([i, j]) * 0.25 - lo) / 0.01 + 1e-9).astype(int); m[a[0]:a[0] + n, a[1]:a[1] + n] = True
+    dist = ndi.distance_transform_edt(~m) * 0.01
+    z0 = float(np.median(fl[:, 2])) - 0.30; z1 = float(np.median(ce[:, 2])) + 0.30
+
+    def inside_xy(xy):
+        ij = np.floor((xy - lo) / 0.01).astype(int); ok = (ij >= 0).all(1) & (ij[:, 0] < shp[0]) & (ij[:, 1] < shp[1]); o = np.zeros(len(xy), bool)
+        o[ok] = dist[ij[ok, 0], ij[ok, 1]] <= 0.30
+        return o
+    return inside_xy, z0, z1, {"n_floor_cells": int(len(cl)), "z0": z0, "z1": z1}
+
+
+def scores_of(sp, dp, T, th, rng_):
+    from scipy.spatial import cKDTree
+    import r79
+    from regbim import metrics
+    inside_xy, z0, z1, _ = rng_
+    moved = metrics.apply_sim3(np.asarray(T), sp.points)
+    ixy = inside_xy(moved[:, :2]); ins = ixy & (moved[:, 2] >= z0) & (moved[:, 2] <= z1)
+    s0 = float(metrics.class_inlier_ratio(sp, dp, T, th))
+    s1 = float(metrics.class_inlier_ratio(r79.subset(sp, ins), dp, T, th)) if ins.any() else 0.0
+    din = inside_xy(dp.points[:, :2]) & (dp.points[:, 2] >= z0) & (dp.points[:, 2] <= z1); hit = 0; tot = 0
+    for c in set(np.unique(dp.labels[din])) & set(np.unique(sp.labels)):
+        dm = din & (dp.labels == c); sm = sp.labels == c
+        d, _ = cKDTree(moved[sm]).query(dp.points[dm], k=1); hit += int((d < th).sum()); tot += int(dm.sum())
+    b = hit / max(tot, 1); s2 = 2 * s0 * b / (s0 + b) if s0 + b > 0 else 0.0
+    p_out = float((~ixy).mean())
+    return {"S0": s0, "S1": s1, "S2": float(s2), "S3": s1 - p_out, "n_inside": int(ins.sum()), "b": float(b), "p_out": p_out}
+
+
+def cls3(t):
+    g, s, a, f = t
+    return "success" if f else "generation" if not s else "pruning" if not a else "selection"
+
+
+def score_job(a):
+    import r79
+    from regbim import preprocess, metrics
+    from r41_rescore import per_trial
+    d79, key, tag = a
+    out_p = "%s/score/%s_%s.json" % (OUT, d79.replace(" ", "_"), "_".join(key))
+    if os.path.exists(out_p):
+        return out_p
+    cfg, src, dst, recs, G, om, inside, c = r79.setup(d79, key); th = float(cfg["semantic_icp"]["max_corr_dist"])
+    dp = preprocess.prepare(dst, cfg); rng_ = ref_range(dst); rows = {}
+    ok = lambda T, P: (lambda e: bool(e["v"] and e["eR"] < 45 and e["eO"] < 1.0))(per_trial(np.asarray(T), P, G, om, None))   # noqa: E731
+    for k in range(10):
+        r = recs[str(k)]; P = np.asarray(r["P"]); d = r["diag"]
+        sp = preprocess.prepare(metrics.transform_cloud(src, P), cfg)
+        flags = (any(ok(T, P) for T in d["gen"]), any(ok(T, P) for T in d["short"]), any(ok(T, P) for T in d["after_icp"]), ok(r["T_est"], P))
+        row = {"class": cls3(flags), "gsaf": flags, "ok_after": [ok(T, P) for T in d["after_icp"]], "ok_short": [ok(T, P) for T in d["short"]],
+               "after": [scores_of(sp, dp, T, th, rng_) for T in d["after_icp"]], "short": [scores_of(sp, dp, T, th, rng_) for T in d["short"]],
+               "rec_scores": d["scores"], "rec_score_short": d.get("score_short"), "T_est_is_after_top": bool(np.array_equal(np.asarray(r["T_est"]), np.asarray(d["after_icp"][int(np.argsort(-np.asarray(d["scores"]), kind="stable")[0])])))}
+        if d.get("selected_pre_icp"):
+            row["pre"] = [int(np.argmin([np.abs(np.asarray(S) - np.asarray(T)).max() for S in d["short"]])) for T in d["selected_pre_icp"]]
+        rows[str(k)] = row
+    json.dump({"tag": tag, "range": rng_[3], "rows": rows}, open(out_p, "w"))
+    print("done", d79, key, flush=True)
+    return out_p
+
+
+def score_targets():
+    jobs = []
+    for data, w, x1, x2, _ in r85.files():
+        d79, key = r79_key(data, w, x1, x2); jobs.append((d79, key, "table4"))
+    for S, n in sorted({(r["ref"], r["input"]) for r in json.load(open(H + "/r72_data/trials.json"))["rows"]}):
+        jobs.append(("CRASLAB R72b", (S, n), "r72b"))
+    return jobs
+
+
+def score(npar):
+    os.makedirs(OUT + "/score", exist_ok=True)
+    with Pool(npar) as pool:
+        for i, p in enumerate(pool.imap_unordered(score_job, score_targets(), chunksize=1)):
+            print("cond", i + 1, p, flush=True)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
-    if cmd == "budget":
+    if cmd == "score":
+        score(int(sys.argv[2]) if len(sys.argv) > 2 else 10)
+    elif cmd == "budget":
         budget(int(sys.argv[2]) if len(sys.argv) > 2 else 12)
     elif cmd == "one":       # 1 条件だけ（時間の見積もり）
         jobs = list(r85.files()); print(budget_job(jobs[int(sys.argv[2])]))
