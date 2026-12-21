@@ -183,7 +183,8 @@ def scores_of(sp, dp, T, th, rng_):
     import r79
     from regbim import metrics
     inside_xy, z0, z1, _ = rng_
-    moved = metrics.apply_sim3(np.asarray(T), sp.points)
+    T = np.asarray(T, dtype=np.float64)
+    moved = metrics.apply_sim3(T, sp.points)
     ixy = inside_xy(moved[:, :2]); ins = ixy & (moved[:, 2] >= z0) & (moved[:, 2] <= z1)
     s0 = float(metrics.class_inlier_ratio(sp, dp, T, th))
     s1 = float(metrics.class_inlier_ratio(r79.subset(sp, ins), dp, T, th)) if ins.any() else 0.0
