@@ -53,17 +53,21 @@ def budget_rows():
             b = B[k]; P = np.asarray(rec[k]["P"])
             ok = lambda T: (lambda e: bool(e["v"] and e["eR"] < 45 and e["eO"] < 1.0))(per_trial(np.asarray(T), P, G, om, None))   # noqa: E731
             row = {"series": series(data, w), "cond": (data, w, x1, x2), "k": int(k), "check4": b["check4"], "t_corr": b["t_corr"], "K": {}}
-            ok_gen32 = [ok(T) for T in b["32"]["gen"]]
+            KM = str(max(int(x) for x in b if x.isdigit()))      # 回した上限の最大（16）
+            ok_gen32 = [ok(T) for T in b[KM]["gen"]]
+            rd = rec[k]["diag"]
+            row["rec"] = {"class": R.cls3((any(ok(T) for T in rd["gen"]), any(ok(T) for T in rd["short"]), any(ok(T) for T in rd["after_icp"]), ok(rec[k]["T_est"]))),
+                          "f": ok(rec[k]["T_est"])}
             # r*：向きごとに、短い ICP の前に基準内の候補が現れる最小の順位（1 始まり）
             rs = {}
-            for y, rk, o in zip(b["32"]["yaw"], b["32"]["rank"], ok_gen32):
+            for y, rk, o in zip(b[KM]["yaw"], b[KM]["rank"], ok_gen32):
                 if o:
                     rs[y] = min(rs.get(y, 99), rk + 1)
             row["r_star"] = min(rs.values()) if rs else None; row["r_star_by_yaw"] = rs
-            row["n_after_dedup"] = b["32"]["n_after_dedup"]
-            t_build = b["t_corr"] + b["32"]["t_short_sum"]
+            row["n_after_dedup"] = b[KM]["n_after_dedup"]
+            t_build = b["t_corr"] + b[KM]["t_short_sum"]
             for K in R.KS:
-                x = b[str(K)]; g0 = any(o for o, rk in zip(ok_gen32, b["32"]["rank"]) if rk < K)
+                x = b[str(K)]; g0 = any(o for o, rk in zip(ok_gen32, b[KM]["rank"]) if rk < K)
                 s = any(ok(T) for T in x["short"]); a = any(ok(T) for T in x["after_icp"]); f = ok(x["T_est"])
                 t_rest = x["t_register"] - (t_build if K == 4 else 0.0)
                 row["K"][K] = {"g0": g0, "s": s, "a": a, "f": f, "class": R.cls3((g0, s, a, f)), "t": b["t_corr"] + x["t_short_sum"] + t_rest,
@@ -84,11 +88,19 @@ def budget():
             tab.append([name, K, len(x)] + [c[k] for k in CL] + [sum(r["K"][K]["g0"] for r in x), sum(r["K"][K]["s"] for r in x),
                                                                  "%.0f" % np.median(t), "%.1f" % np.mean([r["K"][K]["n_cand"] for r in x])])
     md += md_table(["系列", "K", "試行", "成功", "作成", "絞り込み", "選択", "短い ICP の前に基準内（g0）", "短い ICP の後に基準内（s）", "1 試行の時間の中央値（s）", "候補の数の平均"], tab)
+    md += ["", "#### (1) 今回の K = 4 の回し直しと記録の照合（K = 8・16 の比較の基準は今回の K = 4）", ""]
+    tab = []
+    for name in SER:
+        x = [r for r in rows if in_group(name, r["series"])]
+        tab.append([name, len(x), sum(all(r["check4"][q] for q in ("T_bit", "gen_bit", "short_bit", "after_bit", "scores_bit")) for r in x),
+                    sum(r["check4"]["scores_bit"] for r in x), sum(r["rec"]["class"] == r["K"][4]["class"] for r in x), sum(r["rec"]["f"] == r["K"][4]["f"] for r in x),
+                    "%.1e" % max(r["check4"]["T_maxdiff"] for r in x)])
+    md += md_table(["系列", "試行", "すべてビット一致", "最後の 4 候補の得点がビット一致", "3 段階が同じ", "成否が同じ", "T_est の差の最大"], tab)
     md += ["", "#### (1) 表 4 で作成に数えた失敗（K = 4）のうち、K を増やしたとき", ""]
     tab = []
     for name in SER:
         x = [r for r in rows if in_group(name, r["series"]) and r["K"][4]["class"] == "generation"]
-        for K in (8, 16, 32):
+        for K in [K_ for K_ in R.KS if K_ > 4]:
             c = Counter(r["K"][K]["class"] for r in x)
             tab.append([name, K, len(x), sum(r["K"][K]["g0"] for r in x), sum(r["K"][K]["s"] for r in x)] + [c[k] for k in CL])
     md += md_table(["系列", "K", "K = 4 で作成の失敗", "短い ICP の前に基準内", "短い ICP の後に基準内", "成功", "作成", "絞り込み", "選択"], tab)
@@ -96,18 +108,18 @@ def budget():
     tab = []
     for name in SER:
         x = [r for r in rows if in_group(name, r["series"])]
-        for K in (8, 16, 32):
+        for K in [K_ for K_ in R.KS if K_ > 4]:
             tab.append([name, K, sum((not r["K"][4]["f"]) and r["K"][K]["f"] for r in x), sum(r["K"][4]["f"] and not r["K"][K]["f"] for r in x)])
     md += md_table(["系列", "K", "失敗 → 成功", "成功 → 失敗"], tab)
-    md += ["", "#### (1) r*（向きの仮説ごとの順位で、短い ICP の前に基準内の候補が現れる最小の順位、全向きでの最小。K = 32 まで見た）", ""]
-    bins = [(1, 1), (2, 2), (3, 4), (5, 8), (9, 16), (17, 32)]
+    md += ["", "#### (1) r*（向きの仮説ごとの順位で、短い ICP の前に基準内の候補が現れる最小の順位、全向きでの最小。回した上限 16 まで見た）", ""]
+    bins = [(1, 1), (2, 2), (3, 4), (5, 8), (9, 16)]
     tab = []
     for name in SER:
         x = [r for r in rows if in_group(name, r["series"])]
         v = [r["r_star"] for r in x]
         tab.append([name, len(x)] + [sum(a <= (s or 99) <= b for s in v) for a, b in bins] + [sum(s is None for s in v)])
-    md += md_table(["系列", "試行", "r* = 1", "2", "3〜4", "5〜8", "9〜16", "17〜32", "32 位までに無い"], tab)
-    md += ["", "向きの仮説ごとの重複除去の後の候補の数（K = 32 で切る前、`n_after_dedup`）：中央値〔25%, 75%〕と最小・最大", ""]
+    md += md_table(["系列", "試行", "r* = 1", "2", "3〜4", "5〜8", "9〜16", "16 位までに無い"], tab)
+    md += ["", "向きの仮説ごとの重複除去の後の候補の数（上限で切る前、`n_after_dedup`）：中央値〔25%, 75%〕と最小・最大", ""]
     tab = []
     for name in SER:
         v = [n for r in rows if in_group(name, r["series"]) for n in r["n_after_dedup"]]
