@@ -27,7 +27,8 @@ import r68 as X                                                 # noqa: E402
 import r85                                                      # noqa: E402
 
 H = os.path.expanduser("~/rizu"); OUT = H + "/r98_data"; OUTD = "/mnt/d/rizu/Obsidian-vault/MasterThesis_of_BIM_Vault/00_Coordination/Reports/assets/r98"
-KS = (4, 8, 16, 32); KMAX = 32
+KMAX = int(os.environ.get("R98_KMAX", "32"))           # 2026-12-21：上限 32 は全試行で約 38 時間の見込み（1 条件の試しから）。指示書 §1 に従い 16 で回す（R98_KMAX=16）
+KS = tuple(k for k in (4, 8, 16, 32) if k <= KMAX)
 BOUNDS = {"main": (45.0, 1.0), "strict": (10.0, 0.3)}
 
 
