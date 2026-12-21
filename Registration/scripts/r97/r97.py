@@ -340,7 +340,13 @@ def b6(rows):
     # P4（R79 と同じ比べ方）
     cands79 = list(csv.DictReader(open("/mnt/d/rizu/Obsidian-vault/MasterThesis_of_BIM_Vault/00_Coordination/Reports/assets/r79/candidates.csv", encoding="utf-8-sig")))
     def p4_of_old(r):
+        # candidates.csv に出どころの列が無い（R68 と R72b の R2|q0p75_dif は入力名・k が同じ）。4 候補の組を得点で rows.json の (1) と突き合わせる
         cs = [c for c in cands79 if c["data"] == r["data"] and c["input"] == r["input"] and int(c["k"]) == r["k"]]
+        blocks = [cs[i:i + 4] for i in range(0, len(cs), 4)]
+        want = r["variants"]["1"]["scores"]
+        hit = [b for b in blocks if len(b) == 4 and max(abs(float(c["score"]) - want[int(c["cand"])]) for c in b) < 1e-9]
+        assert len(hit) == 1, (r["source"], r["input"], r["k"], len(blocks), len(hit))
+        cs = hit[0]
         sel = next(c for c in cs if int(c["cand"]) == r["record_top"]); okc = [c for c in cs if c["ok"] == "True"]
         best = max(okc, key=lambda c: float(c["score"]))
         return sel, best
