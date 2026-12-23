@@ -134,5 +134,127 @@ def gt_tables():
     json.dump({"check": chk, "spread": sp}, open(OUTD + "/gt_check.json", "w"), indent=1); print(json.dumps(chk))
 
 
+# ---------------- (2) S3 の比較に使っていない 14 条件で A・C ----------------
+"""(2)（回す前に固定。指示書 §2-1）
+P1：Building A の `m3_block_a`〜`d` × E2・E3、`m3_room_a`・`m3_room_b` × E3（全フレーム）。config は `r49_run.config("real", t, "full")`（R49 の f 1.0 と同じ。source は slam_mesh の 200,000 点・seed 0）
+P2：CRASLAB の参照 R3（R72b の `r72_data/refs/R3.npz`、Ω は `refs/omega_R3.npy`）。入力（R68 の作り方：G_C で置いた座標で箱の和をとり、元の座標の点から `default_rng(0)` で 200,000 点、
+  クラスは `r67_trial.MAP`、色で `points_ply`）：(i) `R3_SC` ＝ R3 の箱 ∪ C の箱、(ii) `R3_all` ＝ 点群全体、(iii) `R3_q1p0_R2` ＝ R3 の箱 ∪ R2 の箱、
+  (iv) `R3_q0p75_R2` ＝ R3 の箱の y の小さい方から 0.75 ∪ R2 の箱（箱は R68 §2-1 の範囲を 0.35 m 広げたもの）
+摂動：R37 §2 と同じ生成器（`default_rng(seed)` から `metrics.random_sim3(rng, cfg["eval"]["perturb"])` を 10 回）、seed ＝ 20261223 ＋ 番号
+  （block_a 0、block_b 1、block_c 2、block_d 3、room_a 4、room_b 5、R3 6）。同じスキャンの E2・E3、R3 の 4 条件、A と C で同じ P。回す前に `~/rizu/r100_data/P_<番号>.npy` に保存
+A・C：R99 と同じ（`r99.install(None, None)` ＝ 元の `register`、`r99.install("S3", "S3")`）。S3 の範囲は `r98.ref_range(参照)`。G は得点に渡さない
+"""
+P1 = [("m3_block_a", "E2"), ("m3_block_a", "E3"), ("m3_block_b", "E2"), ("m3_block_b", "E3"), ("m3_block_c", "E2"), ("m3_block_c", "E3"),
+      ("m3_block_d", "E2"), ("m3_block_d", "E3"), ("m3_room_a", "E3"), ("m3_room_b", "E3")]
+P2 = ["R3_SC", "R3_all", "R3_q1p0_R2", "R3_q0p75_R2"]
+PIDX = {"m3_block_a": 0, "m3_block_b": 1, "m3_block_c": 2, "m3_block_d": 3, "m3_room_a": 4, "m3_room_b": 5, "R3": 6}
+SEED0 = 20261223
+
+
+def conditions():
+    return [("P1", "%s__%s" % (s, e), PIDX[s]) for s, e in P1] + [("P2", n, PIDX["R3"]) for n in P2]
+
+
+def setup2(grp, name):
+    from regbim import io_utils
+    from regbim.labels import LabeledCloud
+    if grp == "P1":
+        import r49_run as RR
+        cfg = RR.config("real", name, "full"); return cfg, io_utils.load_source_cloud(cfg), io_utils.load_reference_cloud(cfg)
+    import r67_trial as TR
+    cfg = TR.cfg(); cfg["source"] = {"type": "points_ply", "mesh_path": "%s/inputs/%s.ply" % (OUT, name)}
+    z = np.load(H + "/r72_data/refs/R3.npz")
+    return cfg, io_utils.load_source_cloud(cfg), LabeledCloud(points=z["points"], labels=z["labels"], normals=z["normals"], meta={"r100_ref": "R3"})
+
+
+def truth2(grp, name):
+    if grp == "P1":
+        from r41_rescore import real_criteria
+        sc = name.split("__")[0]
+        return {str(j): np.asarray(G) for j, G in real_criteria(sc).items()}, np.load("Registration/output/diag/omega.npz")[sc]
+    return {"1": R98.X.GC()}, np.load(H + "/r72_data/refs/omega_R3.npy")
+
+
+def prep2():
+    """P2 の入力、摂動の保存、監査の量（範囲の外の点の割合 r_out、対象室の C_wall）"""
+    import open3d as o3d
+    from scipy.spatial import cKDTree
+    from regbim import metrics
+    from regbim.labels import LABEL_COLORS, NAME_TO_ID
+    import r67_trial as TR, r49_run as RR, r76 as R76
+    from r67_align import read_ply
+    X = R98.X; os.makedirs(OUT + "/inputs", exist_ok=True); info = {"inputs": {}, "audit": {}}
+    P, L = read_ply(); G = X.GC(); Y = P @ G[:3, :3].T + G[:3, 3]
+    lab = np.array([NAME_TO_ID[TR.MAP[x]] if x in TR.MAP else NAME_TO_ID["background"] for x in range(64)])[L]
+    masks = {"R3_SC": X.inbox(Y, X.box("R3")) | X.inbox(Y, X.box("C")), "R3_all": np.ones(len(Y), bool),
+             "R3_q1p0_R2": X.inbox(Y, X.box("R3")) | X.inbox(Y, X.box("R2")), "R3_q0p75_R2": X.inbox(Y, X.box("R3", 0.75)) | X.inbox(Y, X.box("R2"))}
+    for n, m in masks.items():
+        ii = np.where(m)[0]; sel = np.sort(np.random.default_rng(0).choice(ii, min(200000, len(ii)), replace=False))
+        pc = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(P[sel])); pc.colors = o3d.utility.Vector3dVector(LABEL_COLORS[lab[sel]] / 255.0)
+        o3d.io.write_point_cloud("%s/inputs/%s.ply" % (OUT, n), pc); info["inputs"][n] = {"n_selected_2cm": int(len(ii)), "n_source": int(len(sel))}
+    # 摂動（回す前に保存）
+    pert = RR.config("real", "m3_block_a__E2", "full")["eval"]["perturb"]; pert_c = TR.cfg()["eval"]["perturb"]
+    info["perturb_equal_P1_P2"] = pert == pert_c; info["perturb"] = pert
+    for s, i in PIDX.items():
+        rng = np.random.default_rng(SEED0 + i); np.save("%s/P_%d.npy" % (OUT, i), np.array([metrics.random_sim3(rng, pert) for _ in range(10)]))
+    # 監査：範囲の外の点の割合（正解の配置で置いた source の点）と、対象室の壁の区画の被覆 C_wall（δ 0.3 m）
+    for grp, name, _ in conditions():
+        cfg, src, dst = setup2(grp, name); Gs, om = truth2(grp, name); Ysrc = metrics.apply_sim3(Gs["1"], src.points)
+        if grp == "P1":
+            E = name.split("__")[1]; inside = R76.m3_range(E)(Ysrc[:, :2]); cells = json.load(open(H + "/r66_data/cells_E2.json"))["cells"]
+        else:
+            inside = X.inbox(Ysrc, X.box("R3")); cells = json.load(open(H + "/r72_data/cells_R3.json"))["cells"]
+        reps = np.array([c["rep"] for c in cells if c["cls"] == "wall"]); d = cKDTree(Ysrc).query(reps, k=1)[0]
+        info["audit"]["%s|%s" % (grp, name)] = {"n_src": int(len(Ysrc)), "r_out": float((~inside).mean()), "C_wall_target_0p3": float((d <= 0.3).mean()),
+                                                "n_wall_cells": int(len(reps)), "n_ref": int(len(dst.points)), "n_omega": int(len(om)), "G": sorted(Gs)}
+        print(grp, name, info["audit"]["%s|%s" % (grp, name)], flush=True)
+    json.dump(info, open(OUT + "/prep2.json", "w"), indent=1)
+
+
+def cond2_job(a):
+    sys.path.insert(0, os.path.join(os.path.expanduser("~/rizu/SNI-SLAM"), "Registration/scripts/r99"))
+    import r99 as R99
+    grp, name, pidx, mode, ks, Pfile, tag = a
+    out_p = "%s/%s/%s_%s.json" % (OUT, tag, name, mode)
+    if os.path.exists(out_p):
+        return out_p
+    cfg, src, dst = setup2(grp, name); R99.RANGE["r"] = R98.ref_range(dst); Ps = np.load(Pfile); rows = {}
+    for k in ks:
+        if mode == "A":
+            R99.install(None, None)
+        else:
+            R99.install("S3", "S3")
+        rows[str(k)] = R99.run_trial(cfg, src, dst, Ps[k]); rows[str(k)]["P"] = Ps[k].tolist()
+        print("done", tag, name, mode, k, "%.0fs" % rows[str(k)]["time_s"], flush=True)
+    os.makedirs(os.path.dirname(out_p), exist_ok=True); json.dump({"rows": rows}, open(out_p, "w"))
+    return out_p
+
+
+def run2(npar):
+    jobs = [(g, n, i, m, range(10), "%s/P_%d.npy" % (OUT, i), "runs") for g, n, i in conditions() for m in ("A", "C")]
+    with Pool(npar) as pool:
+        for j, p in enumerate(pool.imap_unordered(cond2_job, jobs, chunksize=1)):
+            print("cond", j + 1, len(jobs), p, flush=True)
+
+
+def check2():
+    """受入条件：R3 の q0p75_Sonly（R72b）を古い P で A・C とも 2 試行。記録（A：R72b、C：R99）と照合"""
+    import r79
+    sys.path.insert(0, os.path.join(os.path.expanduser("~/rizu/SNI-SLAM"), "Registration/scripts/r99"))
+    import r99 as R99
+    cfg, src, dst, recs, G, om, inside, c = r79.setup("CRASLAB R72b", ("R3", "q0p75_Sonly"))
+    R99.RANGE["r"] = R98.ref_range(dst); Crec = json.load(open(H + "/r99_data/C/CRASLAB_R72b_R3_q0p75_Sonly.json"))["rows"]; res = {}
+    for mode in ("A", "C"):
+        for k in (0, 1):
+            R99.install(None, None) if mode == "A" else R99.install("S3", "S3")
+            r = R99.run_trial(cfg, src, dst, np.asarray(recs[str(k)]["P"])); ref = recs[str(k)]["T_est"] if mode == "A" else Crec[str(k)]["T_est"]
+            res["%s_k%d" % (mode, k)] = float(np.abs(np.asarray(r["T_est"]) - np.asarray(ref)).max())
+    print(res); os.makedirs(OUT, exist_ok=True); json.dump(res, open(OUT + "/check2.json", "w"), indent=1)
+
+
 if __name__ == "__main__":
-    {"gt": gt, "gt_tables": gt_tables}[sys.argv[1]]()
+    cmd = sys.argv[1]
+    if cmd == "run2":
+        run2(int(sys.argv[2]) if len(sys.argv) > 2 else 10)
+    else:
+        {"gt": gt, "gt_tables": gt_tables, "prep2": prep2, "check2": check2}[cmd]()
